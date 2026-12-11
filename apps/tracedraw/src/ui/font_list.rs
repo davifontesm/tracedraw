@@ -2086,9 +2086,10 @@ mod tests {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(360.0, 200.0))),
                 ..Default::default()
             };
-            let output = ctx.run_ui(input, |ui| {
+            let mut output = ctx.run_ui(input, |ui| {
                 preview(&mut app, ui, family, (false, false), 1.0, Some("B"));
             });
+            output.textures_delta.clear();
             assert!(output.shapes.iter().any(|shape| matches!(
                 &shape.shape,
                 egui::Shape::Rect(rect) if rect.fill == Tokens::field()
