@@ -2,7 +2,7 @@
   <title id="title">TraceDraw — abertura com silhueta recortada</title>
   <desc id="description">Tela de abertura horizontal e translúcida no entorno. A marca e o progresso ficam em uma base curva azul-marinho. Uma fita vetorial assimétrica em azul, violeta e turquesa se entrelaça à direita com o centro vazado.</desc>
   <defs>
-    <path id="base" d="M71 169C105 134 155 120 219 131C292 144 348 144 402 115C450 89 492 98 530 130C575 167 600 216 594 266C587 326 543 364 487 371C427 379 386 350 335 350C272 351 223 384 155 373C78 361 30 311 27 245C25 215 44 186 71 169Z"/>
+    <path id="base" d="M71 169C105 134 155 120 219 131C292 144 348 144 402 115C450 89 492 98 530 130C575 167 600 216 594 266C587 326 543 364 487 371C427 379 386 368 335 368C272 368 224 395 155 382C78 368 30 311 27 245C25 215 44 186 71 169Z"/>
     <path id="fita" d="M413 262C433 191 458 131 505 89C555 44 614 29 673 45C744 64 796 113 814 176C836 252 800 325 739 365C682 402 610 410 553 385C509 365 479 330 477 291C517 325 568 344 623 332C676 320 720 278 736 226C752 173 724 125 675 114C624 102 574 124 540 157C503 193 486 235 465 259C441 285 420 286 413 262Z"/>
     <clipPath id="clip-base"><use href="#base"/></clipPath>
     <clipPath id="clip-fita"><use href="#fita"/></clipPath>
@@ -56,10 +56,10 @@
     <use href="#base" transform="translate(0 9)" fill="#050816" opacity=".21"/>
     <use href="#base" fill="url(#base-cor)"/>
     <g clip-path="url(#clip-base)">
-      <rect x="24" y="90" width="584" height="295" fill="url(#base-luz)"/>
+      <rect x="24" y="90" width="584" height="300" fill="url(#base-luz)"/>
       <g fill="none" stroke="#98b8ff" opacity=".13">
-        <path d="M20 291C68 350 158 385 259 361C365 335 444 304 520 321"/>
-        <path d="M20 308C77 373 157 393 251 375C365 354 440 318 517 333"/>
+        <path d="M20 302C74 368 163 400 260 375C364 362 443 344 520 334"/>
+        <path d="M20 317C79 387 161 405 253 385C367 372 441 354 517 345"/>
         <path d="M328 160C370 146 422 120 495 112"/>
         <path d="M344 170C390 157 436 131 512 128" stroke-dasharray="2 5"/>
       </g>
