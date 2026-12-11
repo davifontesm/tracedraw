@@ -1683,6 +1683,8 @@ pub struct App {
     /// All colours of a palette at once (the expand button): which row.
     pub palette_expanded: Option<crate::ui::palette::Row>,
     pub raster: std::cell::RefCell<crate::raster::Raster>,
+    /// The exposed parts of the page border, reused while the view zooms.
+    pub(crate) zoom_page_border: std::cell::RefCell<crate::canvas::ZoomPageBorder>,
     /// The low-resolution picture of an object whose contour or shadow
     /// is dragged (D#4226).
     pub effect_preview: std::cell::RefCell<Option<crate::effect_drag_preview::EffectPreview>>,
@@ -4030,6 +4032,7 @@ impl App {
             palette_shades: None,
             palette_expanded: None,
             raster: std::cell::RefCell::new(crate::raster::Raster::default()),
+            zoom_page_border: Default::default(),
             effect_preview: Default::default(),
             node_drag_shown: None,
             visual_cache: std::cell::RefCell::new((u64::MAX, Default::default())),

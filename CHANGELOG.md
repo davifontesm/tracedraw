@@ -6,6 +6,7 @@ full, row-by-row status.
 
 ## Unreleased
 
+- Page border: while zooming, the parts covered by artwork stay behind it when Page Border Above Drawing is off. The exposed border stays visible while the page redraws (#5981).
 - Speed: changing an option of the quick pictures alone (sharpened reduced pictures, tiny text as strips, simplified long curves) keeps the full-quality pictures of the drawing window, the one shown and those of the zooms it showed last, instead of drawing them all again; only quick pictures are drawn anew (#5913).
 - Interface: Korean is a new interface language (Options > Global > Language, also offered by the Windows installer and picked on a Korean system), a machine translation of every text for a first version; Korean text uses a Korean system font (#5895).
 - Color palette: Options > Customization > Color Palette has "Alt+click sets the outline colour", off at first; on, a click on a swatch with Alt held colours the outline of the selection as a right click does and leaves the fill (#5906).

@@ -233,19 +233,132 @@ pub fn page_frame(painter: &Painter, paper: ERect, stroke: EStroke) {
     }
     let ppp = painter.ctx().pixels_per_point().max(0.01);
     let w = (stroke.width * ppp).round().max(1.0) / ppp;
-    let c = stroke.color;
+    for band in page_frame_bands(paper, w) {
+        painter.rect_filled(band, 0.0, stroke.color);
+    }
+}
+
+fn page_frame_bands(paper: ERect, w: f32) -> [ERect; 4] {
     let (a, b) = (paper.min, paper.max);
-    let band = |x0: f32, y0: f32, x1: f32, y1: f32| {
-        painter.rect_filled(
-            ERect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1)),
-            0.0,
-            c,
-        );
-    };
-    band(a.x - w, a.y - w, b.x + w, a.y);
-    band(a.x - w, b.y, b.x + w, b.y + w);
-    band(a.x - w, a.y, a.x, b.y);
-    band(b.x, a.y, b.x + w, b.y);
+    let band = |x0, y0, x1, y1| ERect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
+    [
+        band(a.x - w, a.y - w, b.x + w, a.y),
+        band(a.x - w, b.y, b.x + w, b.y + w),
+        band(a.x - w, a.y, a.x, b.y),
+        band(b.x, a.y, b.x + w, b.y),
+    ]
+}
+
+/// Uncovered spans of the top, bottom, left and right page edges in page
+/// space. Only rebuilt when the document or page rectangle changes.
+#[derive(Default)]
+pub(crate) struct ZoomPageBorder {
+    key: Option<(u64, u64, tracedraw_core::PageId, Rect)>,
+    spans: [Vec<(f64, f64)>; 4],
+}
+
+fn uncovered_page_edges(page: Rect, artwork: impl Iterator<Item = Rect>) -> [Vec<(f64, f64)>; 4] {
+    let mut covered: [Vec<(f64, f64)>; 4] = Default::default();
+    for b in artwork.filter(|b| b.is_finite()) {
+        for (edge, y) in [(0, page.y1), (1, page.y0)] {
+            if b.y0 <= y && y <= b.y1 {
+                covered[edge].push((b.x0, b.x1));
+            }
+        }
+        for (edge, x) in [(2, page.x0), (3, page.x1)] {
+            if b.x0 <= x && x <= b.x1 {
+                covered[edge].push((b.y0, b.y1));
+            }
+        }
+    }
+    let limits = [
+        (page.x0, page.x1),
+        (page.x0, page.x1),
+        (page.y0, page.y1),
+        (page.y0, page.y1),
+    ];
+    std::array::from_fn(|edge| {
+        let (mut at, end) = limits[edge];
+        let spans = &mut covered[edge];
+        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut uncovered = Vec::new();
+        for &(start, stop) in spans.iter() {
+            let start = start.min(end);
+            if start > at {
+                uncovered.push((at, start));
+            }
+            at = at.max(stop);
+            if at >= end {
+                return uncovered;
+            }
+        }
+        if at < end {
+            uncovered.push((at, end));
+        }
+        uncovered
+    })
+}
+
+fn paint_zoom_page_border(
+    app: &App,
+    doc: &Document,
+    revision: u64,
+    painter: &Painter,
+    page: Rect,
+    paper: ERect,
+) {
+    let stroke = page_border_stroke(app);
+    if stroke.width <= 0.0 || stroke.color == Color32::TRANSPARENT {
+        return;
+    }
+    let mut border = app.zoom_page_border.borrow_mut();
+    let key = (app.engine.instance(), revision, app.page, page);
+    if border.key != Some(key) {
+        let layers = doc.layers_for_page(app.page).unwrap_or_default();
+        let artwork = layers
+            .iter()
+            .filter(|layer| layer.visible)
+            .flat_map(|layer| &layer.shapes)
+            .filter(|shape| shape.visible && shape.opacity > 0.0)
+            .map(|shape| {
+                let bounds = app.visual_bounds(shape);
+                shape
+                    .shadow
+                    .filter(|shadow| shadow.opacity > 0.0)
+                    .map_or(bounds, |shadow| {
+                        bounds.union(shadow.bounds(shape.shadow_box()))
+                    })
+            });
+        border.spans = uncovered_page_edges(page, artwork);
+        border.key = Some(key);
+    }
+    let ppp = painter.ctx().pixels_per_point().max(0.01);
+    let w = (stroke.width * ppp).round().max(1.0) / ppp;
+    for (edge, (band, spans)) in page_frame_bands(paper, w)
+        .into_iter()
+        .zip(&border.spans)
+        .enumerate()
+    {
+        for &(start, end) in spans {
+            let a = app.view.to_screen(Point::new(start, end));
+            let b = app.view.to_screen(Point::new(end, start));
+            let mut part = band;
+            if edge < 2 {
+                // The horizontal bands own the corners.
+                let left = if start == page.x0 { band.left() } else { a.x };
+                let right = if end == page.x1 { band.right() } else { b.x };
+                part.min.x = left;
+                part.max.x = right;
+            } else {
+                part.min.y = a.y;
+                part.max.y = b.y;
+            }
+            part = snap_to_pixels(painter, part.intersect(band));
+            if part.is_positive() {
+                painter.rect_filled(part, 0.0, stroke.color);
+            }
+        }
+    }
 }
 
 /// True when a screen point is on the page border (within 3 px) or on
@@ -1380,10 +1493,9 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
         Vec::new()
     };
 
-    // The page border under the drawing goes over the picture again
-    // while the picture is shown scaled or the backdrop fills round it:
-    // their paper, smoothed over a pixel or two, covered the border, so
-    // it went away while the view zoomed (#5346).
+    // The temporary picture's paper can cover the page border when it
+    // is scaled (#5346). Repaint only the exposed spans so artwork that
+    // crosses the page edge still covers it during the zoom.
     if let Some((tex, at)) = main {
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut cover_border = !app.raster.borrow().picture_at_zoom(view.zoom);
@@ -1428,7 +1540,7 @@ fn draw_page(app: &App, painter: &Painter, rect: ERect, preview: Option<Affine>)
         }
         crate::multipage::paint_over_current_page(painter, paper, &over_page);
         if cover_border && !clean_sheet && app.show_page_border && !app.settings.page_border_above {
-            page_frame(painter, paper, page_border_stroke(app));
+            paint_zoom_page_border(app, doc, revision, painter, shown, paper);
         }
         app.paint_edited_text_overlay(painter, rect);
     }
@@ -7906,6 +8018,72 @@ mod tests {
             && (r.rect.min.x - (paper.min.x - w)).abs() < 1e-3
             && (r.rect.max.x - (paper.max.x + w)).abs() < 1e-3)
             .then(|| EStroke::new(w, r.fill))
+    }
+
+    #[test]
+    fn the_zoom_border_stays_behind_art_that_crosses_the_page_edges() {
+        let page = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let art = [
+            Rect::new(-30.0, 20.0, 40.0, 70.0),
+            Rect::new(-10.0, 60.0, 20.0, 80.0),
+            Rect::new(190.0, -10.0, 210.0, 10.0),
+            Rect::new(20.0, 10.0, 180.0, 90.0),
+        ];
+        let [top, bottom, left, right] = uncovered_page_edges(page, art.into_iter());
+        assert_eq!(top, [(0.0, 200.0)]);
+        assert_eq!(bottom, [(0.0, 190.0)]);
+        assert_eq!(left, [(0.0, 20.0), (80.0, 100.0)]);
+        assert_eq!(right, [(10.0, 100.0)]);
+
+        let beyond = [Rect::new(-10.0, -10.0, 210.0, 110.0)];
+        let edges = uncovered_page_edges(page, beyond.into_iter());
+        assert!(edges.iter().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn the_zoom_border_repaints_only_the_exposed_parts_beside_a_bitmap() {
+        let ctx = crate::theme::ui_context();
+        let mut app = App::headless();
+        app.view = View {
+            zoom: 1.0,
+            origin: Pos2::new(50.0, 330.0),
+        };
+        app.new_shape(ShapeKind::Bitmap {
+            rect: Rect::new(-20.0, 60.0, 100.0, 140.0),
+            width_px: 1,
+            height_px: 1,
+            png: Default::default(),
+            fx: None,
+        })
+        .expect("bitmap crossing the left page edge");
+        let page = app.page_rect();
+        let paper = app.view.rect_to_screen(page);
+        let input = egui::RawInput {
+            screen_rect: Some(ERect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 400.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            paint_zoom_page_border(
+                &app,
+                app.doc(),
+                app.engine.revision(),
+                ui.painter(),
+                page,
+                paper,
+            );
+        });
+        output.textures_delta.clear();
+        let border = page_border_stroke(&app).color;
+        let painted = |x, y| {
+            output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Rect(rect)
+                    if rect.fill == border && rect.rect.contains(Pos2::new(x, y)))
+            })
+        };
+        assert!(painted(paper.left() - 0.5, 160.0));
+        assert!(!painted(paper.left() - 0.5, 230.0));
+        assert!(painted(paper.left() - 0.5, 290.0));
+        assert!(painted(paper.right() + 0.5, 230.0));
     }
 
     #[test]
