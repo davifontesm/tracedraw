@@ -12549,7 +12549,7 @@ impl App {
         // Selected only from the start, when the options say so and
         // something is selected (#3208).
         if self.settings.formats.export_selected_only && !self.selection.is_empty() {
-            st.selection_only = true;
+            st.set_selection_only(true);
         }
         let skip = self.settings.formats.skip_export_dialog && !show_options;
         // With the options window turned off there is no Selected only box
@@ -12557,7 +12557,7 @@ impl App {
         // wrote the whole page with objects selected). Shift shows the
         // window to choose otherwise.
         if skip {
-            st.selection_only = !self.selection.is_empty();
+            st.set_selection_only(!self.selection.is_empty());
         }
         if EXPORT_FILE_FIRST {
             choose_export_file(self, st, skip);
@@ -15588,6 +15588,39 @@ mod tests {
             assert_eq!(asked.len(), 1);
             assert_eq!(asked[0].file_name(), Some("Saved as.svg"));
         }
+    }
+
+    #[test]
+    fn export_selection_default_replaces_the_previous_all_objects_scope() {
+        use crate::ui::dialogs::{Dialog, ExportState, EXPORT_FILE_FIRST};
+
+        let mut app = App::headless();
+        app.settings.formats.remember_last = false;
+        app.settings.formats.export_selected_only = true;
+        app.settings.formats.skip_export_dialog = false;
+        app.settings.export_all_objects_choice = true;
+        app.keep_export_choices(&ExportState {
+            all_objects: true,
+            remember: true,
+            ..ExportState::default()
+        });
+        let id = app
+            .new_shape(ShapeKind::Rect {
+                rect: Rect::new(0.0, 0.0, 10.0, 10.0),
+                radius: 0.0,
+                corners: None,
+            })
+            .expect("rect");
+        app.select(vec![id]);
+        if EXPORT_FILE_FIRST {
+            crate::files::test_save::answer(Some(PathBuf::from("selection.png")));
+        }
+        app.export_with_options();
+        crate::files::test_save::finish(&mut app);
+        let Dialog::Export(st) = &app.dialog else {
+            panic!("expected export options");
+        };
+        assert!(st.selection_only && !st.all_objects);
     }
 
     /// A deselect by accident: Undo right after it selects the copies of

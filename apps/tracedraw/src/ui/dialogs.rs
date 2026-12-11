@@ -248,6 +248,45 @@ impl Default for ExportState {
     }
 }
 
+impl ExportState {
+    pub(crate) fn set_selection_only(&mut self, selected: bool) {
+        self.selection_only = selected;
+        if selected {
+            self.all_objects = false;
+        }
+    }
+
+    fn set_all_objects(&mut self, all: bool) {
+        self.all_objects = all;
+        if all {
+            self.selection_only = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod export_scope_tests {
+    use super::ExportState;
+
+    #[test]
+    fn changing_the_export_scope_clears_the_other_choice() {
+        let mut st = ExportState::default();
+        st.set_selection_only(true);
+        st.set_all_objects(true);
+        assert!(!st.selection_only && st.all_objects);
+
+        st.set_selection_only(true);
+        assert!(st.selection_only && !st.all_objects);
+
+        st.set_selection_only(false);
+        assert!(!st.selection_only && !st.all_objects);
+
+        st.set_all_objects(true);
+        st.set_all_objects(false);
+        assert!(!st.selection_only && !st.all_objects);
+    }
+}
+
 /// The colour modes of a JPEG or TIFF export (#1763): RGB as drawn on
 /// screen, CMYK inks for print, or one channel of grey.
 pub const EXPORT_COLOR_MODES: [ExportColorMode; 5] = [
@@ -6674,11 +6713,18 @@ fn export_dialog(app: &mut App, ctx: &Context, st: &mut ExportState, close: &mut
                         .rich_tip(crate::ui::tips::keyed("dialog.wmf_solid_dashes"));
                 }
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut st.selection_only, tr("dialog.selected_only"))
+                    let mut selected = st.selection_only;
+                    if ui
+                        .checkbox(&mut selected, tr("dialog.selected_only"))
                         .rich_tip(crate::ui::tips::pair(
                             "dialog.selected_only",
                             "dialog.export_selected_desc",
-                        ));
+                        ))
+                        .changed()
+                    {
+                        st.set_selection_only(selected);
+                        ui.ctx().request_repaint();
+                    }
                     // Selected only from the start of every export with
                     // objects selected (#3208).
                     let mut always = app.settings.formats.export_selected_only;
@@ -6692,19 +6738,27 @@ fn export_dialog(app: &mut App, ctx: &Context, st: &mut ExportState, close: &mut
                     {
                         app.settings.formats.export_selected_only = always;
                         if always {
-                            st.selection_only = true;
+                            st.set_selection_only(true);
+                            ui.ctx().request_repaint();
                         }
                         app.settings.save();
                     }
                 });
                 if app.settings.export_all_objects_choice {
-                    ui.checkbox(&mut st.all_objects, tr("dialog.export_all_objects"))
+                    let mut all = st.all_objects;
+                    if ui
+                        .checkbox(&mut all, tr("dialog.export_all_objects"))
                         .rich_tip(crate::ui::tips::pair(
                             "dialog.export_all_objects",
                             "dialog.export_all_objects_tip",
-                        ));
+                        ))
+                        .changed()
+                    {
+                        st.set_all_objects(all);
+                        ui.ctx().request_repaint();
+                    }
                 } else {
-                    st.all_objects = false;
+                    st.set_all_objects(false);
                 }
                 if !st.selection_only && !st.all_objects {
                     export_range_fields(app, ui, st);

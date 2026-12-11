@@ -916,6 +916,12 @@ impl ExportPreset {
     /// Put the preset's choices into the dialog (values out of range
     /// leave the dialog's own).
     pub fn apply(&self, st: &mut ExportState) {
+        self.apply_format_options(st);
+        st.set_selection_only(self.selection_only);
+        st.preset = self.name.clone();
+    }
+
+    fn apply_format_options(&self, st: &mut ExportState) {
         if self.format < EXPORT_FORMATS.len() {
             st.format = self.format;
             st.script = None;
@@ -928,7 +934,6 @@ impl ExportPreset {
         }
         st.quality = self.quality.clamp(1, 100);
         st.transparent = self.transparent;
-        st.selection_only = self.selection_only;
         st.all_pages = self.all_pages;
         if self.pdf_standard < PDF_STANDARDS.len() {
             st.pdf_standard = self.pdf_standard;
@@ -957,7 +962,6 @@ impl ExportPreset {
         st.anti_alias = self.anti_alias;
         self.apply_plt(st);
         self.apply_size(st);
-        st.preset = self.name.clone();
     }
 
     /// PLT's choices into the dialog, each brought into its range.
@@ -989,12 +993,9 @@ impl ExportPreset {
 
     /// The last export's choices of this format back into the dialog,
     /// which has just been switched to it (#617): like [`Self::apply`],
-    /// but Selected only and the preset stay as the dialog has them.
+    /// but the object scope and the preset stay as the dialog has them.
     pub fn recall(&self, st: &mut ExportState) {
-        let (selection_only, preset) = (st.selection_only, std::mem::take(&mut st.preset));
-        self.apply(st);
-        st.selection_only = selection_only;
-        st.preset = preset;
+        self.apply_format_options(st);
     }
 }
 
@@ -1867,6 +1868,27 @@ mod tests {
         };
         bad.apply(&mut fresh);
         assert_eq!(fresh.ai_version, 0);
+    }
+
+    #[test]
+    fn applying_a_preset_can_change_the_export_scope() {
+        let preset = ExportPreset {
+            name: "Selection".into(),
+            selection_only: true,
+            ..ExportPreset::default()
+        };
+        let mut st = ExportState {
+            all_objects: true,
+            ..ExportState::default()
+        };
+
+        preset.recall(&mut st);
+        assert!(!st.selection_only && st.all_objects);
+        assert!(st.preset.is_empty());
+
+        preset.apply(&mut st);
+        assert!(st.selection_only && !st.all_objects);
+        assert_eq!(st.preset, "Selection");
     }
 
     /// Choosing a format in the Export dialog brings back how that format
