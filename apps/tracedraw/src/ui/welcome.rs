@@ -236,9 +236,13 @@ fn big_button(ui: &mut Ui, icon: icons::Action, title: String, subtitle: String)
 }
 
 fn get_started(app: &mut App, ui: &mut Ui) {
-    // On a phone the recent documents go under the buttons and the page
-    // scrolls: side by side they need some 700 points (#1301, #1691).
-    if crate::ui::phone::phone() || ui.available_width() < 640.0 {
+    // On a phone, or when the banner leaves too little room for the
+    // action buttons or the recent documents, scroll the whole page.
+    const MIN_COLUMNS_HEIGHT: f32 = 320.0;
+    if crate::ui::phone::phone()
+        || ui.available_width() < 640.0
+        || ui.available_height() < MIN_COLUMNS_HEIGHT
+    {
         egui::ScrollArea::vertical()
             .id_salt("welcome_get_started")
             // On a short screen, the space left under the banner can be
@@ -548,10 +552,11 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
             table_header(ui);
         }
         let clear = ui.spacing().interact_size.y + ui.spacing().item_spacing.y + 12.0;
-        let height = (ui.available_height() - clear).max(RECENT_ROW.y);
+        let height = (ui.available_height() - clear).max(0.0);
         egui::ScrollArea::vertical()
             .id_salt("welcome_recent_list")
             .max_height(height)
+            .min_scrolled_height(0.0)
             .auto_shrink([false, true])
             .show(ui, documents);
     }
