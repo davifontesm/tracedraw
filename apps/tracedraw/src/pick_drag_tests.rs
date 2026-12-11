@@ -5785,10 +5785,23 @@ fn bspline_goes_on_from_its_last_point_and_closes_on_its_first() {
         Some((3, Some(id))),
         "the curve is not taken up again"
     );
+    let revision = app.engine.revision();
+    let background = crate::canvas::continued_spline_background(&app, app.doc(), revision)
+        .expect("the preview needs a background without the original outline");
+    let background_curve = background.find_shape(id).expect("curve in background");
+    assert!(!background_curve.visible);
+    assert!(app.doc().find_shape(id).expect("curve in document").visible);
     let more = Point::new(200.0, 130.0);
     let at = app.view.to_screen(more);
     click_at(&ctx, &mut app, at, Modifiers::NONE);
+    let same_background = crate::canvas::continued_spline_background(&app, app.doc(), revision)
+        .expect("background while adding control points");
+    assert!(std::sync::Arc::ptr_eq(&background, &same_background));
     app.finish_curve();
+    assert!(
+        crate::canvas::continued_spline_background(&app, app.doc(), app.engine.revision())
+            .is_none()
+    );
     assert_eq!(count(&app), before, "a second curve was made");
     let s = app.doc().find_shape(id).expect("curve").clone();
     assert_eq!(s.spline.as_ref().map(Vec::len), Some(4), "{:?}", s.spline);

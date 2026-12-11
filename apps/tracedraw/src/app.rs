@@ -1942,6 +1942,9 @@ pub struct App {
     /// it was made for.
     pub straight_text_doc:
         std::cell::RefCell<Option<(u64, ShapeId, std::rc::Rc<tracedraw_core::Document>)>>,
+    /// The canvas background while an open B-spline is being extended.
+    pub(crate) spline_preview_background:
+        std::cell::RefCell<Option<crate::canvas::SplinePreviewBackground>>,
     /// Set by `constrain_held`: Shift alone holds the curve's next
     /// segment straight, so the step is 45 degrees (#5774).
     pub constrain_straight: std::cell::Cell<bool>,
@@ -4108,6 +4111,7 @@ impl App {
             symmetry_doc: Default::default(),
             symbol_live_doc: Default::default(),
             straight_text_doc: Default::default(),
+            spline_preview_background: Default::default(),
             constrain_straight: Default::default(),
             page_spelling_marks: Default::default(),
             pixel_edit: None,
