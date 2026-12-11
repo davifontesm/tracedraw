@@ -241,6 +241,9 @@ fn get_started(app: &mut App, ui: &mut Ui) {
     if crate::ui::phone::phone() || ui.available_width() < 640.0 {
         egui::ScrollArea::vertical()
             .id_salt("welcome_get_started")
+            // On a short screen, the space left under the banner can be
+            // smaller than egui's usual 64-point minimum for a scroll area.
+            .min_scrolled_height(0.0)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {

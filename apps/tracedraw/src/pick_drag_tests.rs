@@ -346,6 +346,11 @@ fn a_move_that_comes_with_the_release_still_counts() {
 fn setup() -> (egui::Context, App, ShapeId) {
     let ctx = crate::theme::ui_context();
     let mut app = App::headless();
+    let id = setup_selected_rect(&ctx, &mut app);
+    (ctx, app, id)
+}
+
+fn setup_selected_rect(ctx: &egui::Context, app: &mut App) -> ShapeId {
     app.show_welcome = false;
     let id = app
         .new_shape(ShapeKind::Rect {
@@ -362,13 +367,13 @@ fn setup() -> (egui::Context, App, ShapeId) {
     )));
     // The window's bars settle over the first frames; then the page fits.
     for _ in 0..3 {
-        frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+        frame(ctx, app, Vec::new(), Modifiers::NONE);
     }
     app.zoom_to_page();
     for _ in 0..2 {
-        frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+        frame(ctx, app, Vec::new(), Modifiers::NONE);
     }
-    (ctx, app, id)
+    id
 }
 
 fn bounds(app: &App, id: ShapeId) -> Rect {
@@ -3773,8 +3778,12 @@ const DELETE_ROUTES: [DeleteRoute; 4] = [
 
 /// The rectangle converted to curves, the Shape tool on, and its top
 /// right node chosen by a click when `chosen` (#1982).
-fn a_curve_with_the_shape_tool(chosen: bool) -> (egui::Context, App, ShapeId) {
-    let (ctx, mut app, id) = setup();
+fn a_curve_with_the_shape_tool(chosen: bool) -> (egui::Context, Box<App>, ShapeId) {
+    // The menu replay visits many frames of a fresh App. Keep ownership
+    // on the heap as it passes through the replay helpers in debug tests.
+    let ctx = crate::theme::ui_context();
+    let mut app = Box::new(App::headless());
+    let id = setup_selected_rect(&ctx, &mut app);
     app.convert_to_curves();
     app.set_tool(Tool::Shape);
     frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
@@ -3805,8 +3814,8 @@ fn curve_nodes(app: &App, id: ShapeId) -> Option<usize> {
 /// Returns the drawing after the click and whether the row was enabled.
 fn click_node_menu_row(
     key: &str,
-    fresh: impl Fn() -> (egui::Context, App, ShapeId),
-) -> (egui::Context, App, ShapeId, bool) {
+    fresh: impl Fn() -> (egui::Context, Box<App>, ShapeId),
+) -> (egui::Context, Box<App>, ShapeId, bool) {
     for t in 0..40 {
         let (ctx, mut app, id) = fresh();
         crate::ui::menus::replay::start(t);
@@ -3839,8 +3848,8 @@ fn click_node_menu_row(
 /// drawing afterwards.
 fn delete_by(
     route: DeleteRoute,
-    fresh: impl Fn() -> (egui::Context, App, ShapeId),
-) -> (egui::Context, App, ShapeId) {
+    fresh: impl Fn() -> (egui::Context, Box<App>, ShapeId),
+) -> (egui::Context, Box<App>, ShapeId) {
     match route {
         DeleteRoute::DeleteKey | DeleteRoute::BackspaceKey => {
             let (ctx, mut app, id) = fresh();
