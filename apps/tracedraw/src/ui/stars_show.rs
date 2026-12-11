@@ -49,6 +49,9 @@ fn ok_id() -> Id {
 fn hover_id() -> Id {
     Id::new("stars_show_hover")
 }
+fn pointer_id() -> Id {
+    Id::new("stars_show_pointer")
+}
 fn star_btn_id() -> Id {
     Id::new("stars_show_star_btn")
 }
@@ -71,6 +74,7 @@ pub(crate) fn replay(ctx: &Context) {
     ctx.data_mut(|d| {
         d.insert_temp(start_id(), now);
         d.remove::<f64>(close_id());
+        d.remove::<Pos2>(pointer_id());
     });
     ctx.request_repaint();
 }
@@ -107,7 +111,11 @@ pub(crate) fn begin(app: &mut App, ctx: &Context) {
             Over::Nothing
         }
     };
-    let (now, hover, close, open) = ctx.input(|i| {
+    // The editor gets an empty pointer state while the cover is up. Keep
+    // the cover's position between frames, including ones with no movement.
+    let last_pos = ctx.data(|d| d.get_temp::<Pos2>(pointer_id()));
+    let (now, pointer_pos, close, open) = ctx.input(|i| {
+        let mut pointer_pos = i.pointer.hover_pos().or(last_pos);
         let mut close = false;
         let mut open = false;
         for e in &i.events {
@@ -117,11 +125,18 @@ pub(crate) fn begin(app: &mut App, ctx: &Context) {
                     button: egui::PointerButton::Primary,
                     pressed: false,
                     ..
-                } => match over(*pos) {
-                    Over::Ok => close = true,
-                    Over::Star => open = true,
-                    Over::Nothing => {}
-                },
+                } => {
+                    pointer_pos = Some(*pos);
+                    match over(*pos) {
+                        Over::Ok => close = true,
+                        Over::Star => open = true,
+                        Over::Nothing => {}
+                    }
+                }
+                egui::Event::PointerMoved(pos) | egui::Event::PointerButton { pos, .. } => {
+                    pointer_pos = Some(*pos);
+                }
+                egui::Event::PointerGone | egui::Event::WindowFocused(false) => pointer_pos = None,
                 egui::Event::Key {
                     key: egui::Key::Enter | egui::Key::Escape | egui::Key::Space,
                     pressed: true,
@@ -130,9 +145,16 @@ pub(crate) fn begin(app: &mut App, ctx: &Context) {
                 _ => {}
             }
         }
-        (i.time, i.pointer.hover_pos().map_or(Over::Nothing, over), close, open)
+        (i.time, pointer_pos, close, open)
     });
-    ctx.data_mut(|d| d.insert_temp(hover_id(), hover));
+    ctx.data_mut(|d| {
+        if let Some(pos) = pointer_pos {
+            d.insert_temp(pointer_id(), pos);
+        } else {
+            d.remove::<Pos2>(pointer_id());
+        }
+        d.insert_temp(hover_id(), pointer_pos.map_or(Over::Nothing, over));
+    });
     if !closing && now - start >= OK_FROM {
         if close {
             ctx.data_mut(|d| d.insert_temp(close_id(), now));
@@ -180,6 +202,7 @@ pub(crate) fn show(ctx: &Context) -> bool {
             d.remove::<f64>(close_id());
             d.remove::<Rect>(ok_id());
             d.remove::<Rect>(star_btn_id());
+            d.remove::<Pos2>(pointer_id());
         });
         ctx.request_repaint();
         return open;
@@ -569,12 +592,17 @@ mod tests {
     }
 
     fn frame(ctx: &Context, app: &mut App, time: f64, events: Vec<egui::Event>) -> bool {
-        frame_open(ctx, app, time, events).0
+        frame_output(ctx, app, time, events).0
     }
 
     /// One frame: whether a click got past the cover, whether the Star
-    /// button asked for the project's page.
-    fn frame_open(ctx: &Context, app: &mut App, time: f64, events: Vec<egui::Event>) -> (bool, bool) {
+    /// button asked for the project's page, and the displayed pointer.
+    fn frame_output(
+        ctx: &Context,
+        app: &mut App,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) -> (bool, bool, egui::CursorIcon) {
         let input = egui::RawInput {
             time: Some(time),
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1400.0, 900.0))),
@@ -589,7 +617,7 @@ mod tests {
             open = show(ui.ctx());
         });
         out.textures_delta.clear();
-        (pressed, open)
+        (pressed, open, out.platform_output.cursor_icon)
     }
 
     fn click(pos: Pos2) -> Vec<egui::Event> {
@@ -617,17 +645,46 @@ mod tests {
         assert!(!frame(&ctx, &mut app, OK_FROM + 20.0, click(corner)));
         assert!(playing(&ctx));
         let btn = ctx.data(|d| d.get_temp::<Rect>(star_btn_id())).expect("Star shows");
-        assert_eq!(
-            frame_open(&ctx, &mut app, OK_FROM + 20.5, click(btn.center())),
-            (false, true),
-            "the Star button asks for the page and stays"
-        );
+        let (pressed, open, _) = frame_output(&ctx, &mut app, OK_FROM + 20.5, click(btn.center()));
+        assert!(!pressed);
+        assert!(open, "the Star button asks for the page and stays");
         assert!(playing(&ctx));
         let ok = ctx.data(|d| d.get_temp::<Rect>(ok_id())).expect("OK shows");
         assert!(!frame(&ctx, &mut app, OK_FROM + 21.0, click(ok.center())));
         frame(&ctx, &mut app, OK_FROM + 21.0 + FADE + 0.1, vec![]);
         assert!(!playing(&ctx));
         assert!(frame(&ctx, &mut app, OK_FROM + 23.0, click(corner)));
+    }
+
+    #[test]
+    fn ok_keeps_its_pointer_while_hovered_and_closes_on_click() {
+        let ctx = crate::theme::ui_context();
+        let mut app = App::headless();
+        replay(&ctx);
+        let ready = OK_FROM + 1.0;
+        frame(&ctx, &mut app, ready, vec![]);
+        let ok = ctx.data(|d| d.get_temp::<Rect>(ok_id())).expect("OK shows");
+        let pos = ok.center();
+        let cursor = |app: &mut App, time, events| frame_output(&ctx, app, time, events).2;
+        assert_eq!(
+            cursor(&mut app, ready + 0.1, vec![egui::Event::PointerMoved(pos)]),
+            egui::CursorIcon::PointingHand,
+        );
+        assert_eq!(
+            cursor(&mut app, ready + 0.2, vec![]),
+            egui::CursorIcon::PointingHand,
+        );
+        assert_eq!(
+            cursor(&mut app, ready + 0.3, vec![egui::Event::PointerGone]),
+            egui::CursorIcon::Default,
+        );
+
+        let click = click(pos);
+        assert!(!frame(&ctx, &mut app, ready + 0.4, vec![click[0].clone()]));
+        assert!(playing(&ctx), "the cover waits for release");
+        assert!(!frame(&ctx, &mut app, ready + 0.5, vec![click[1].clone()]));
+        frame(&ctx, &mut app, ready + 0.5 + FADE + 0.1, vec![]);
+        assert!(!playing(&ctx));
     }
 
     #[test]
