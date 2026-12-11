@@ -6,6 +6,7 @@ full, row-by-row status.
 
 ## Unreleased
 
+- Interface languages: the Undo and Redo lists and the History panel show translated action names for common drawing operations (#5994).
 - Fills: a mesh fill zoomed in so close that one of its cells is far larger than the window is cut finely only where it shows, its parts off the window left out before any of their points are worked out, so its curved sides and colours stay smooth instead of showing long straight facets (pieces near 200 pixels long on a cell 50 000 pixels across) (#5923).
 - Speed: changing an option of the quick pictures alone (sharpened reduced pictures, tiny text as strips, simplified long curves) keeps the full-quality pictures of the drawing window, the one shown and those of the zooms it showed last, instead of drawing them all again; only quick pictures are drawn anew (#5913).
 - Speed: the drawing window puts a picture drawn a band at a time together once, from the bands it is handed, instead of the render also copying every band into a whole picture of its own (33 MB more to allocate and write at 3840 x 2160 for every view) (#5916).

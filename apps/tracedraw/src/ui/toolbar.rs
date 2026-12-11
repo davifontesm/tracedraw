@@ -611,10 +611,9 @@ pub(crate) fn draw_item(app: &mut App, ui: &mut Ui, bar: &str, id: &str) {
         // Undo and Redo, each with the list of steps behind its arrow.
         "undo" | "redo" => {
             let undo = id == "undo";
-            let steps: Vec<String> = if doc {
+            let steps = if doc {
                 let (u, r) = app.engine.history_labels();
-                let s = if undo { u } else { r };
-                s.iter().rev().map(|s| s.to_string()).collect()
+                if undo { u } else { r }
             } else {
                 Vec::new()
             };
@@ -634,8 +633,8 @@ pub(crate) fn draw_item(app: &mut App, ui: &mut Ui, bar: &str, id: &str) {
             egui::Popup::menu(&arrow)
                 .id(egui::Id::new((id, "list_menu", bar)))
                 .show(|ui| {
-                    for (i, label) in steps.iter().enumerate().take(30) {
-                        if ui.button(label).clicked() {
+                    for (i, label) in steps.iter().rev().enumerate().take(30) {
+                        if ui.button(crate::i18n::history_label(label)).clicked() {
                             for _ in 0..=i {
                                 if undo {
                                     app.undo();

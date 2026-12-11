@@ -6167,6 +6167,7 @@ fn undo_docker(app: &mut App, ui: &mut Ui) {
     let n = undo.len();
     let mut goto: Option<usize> = None;
     for (i, l) in undo.iter().enumerate() {
+        let label = crate::i18n::history_label(l);
         let is_last = i + 1 == n;
         let desc = if is_last {
             "docker.undo_row_last_desc"
@@ -6174,8 +6175,8 @@ fn undo_docker(app: &mut App, ui: &mut Ui) {
             "docker.undo_row_desc"
         };
         if ui
-            .selectable_label(is_last, l.to_string())
-            .rich_tip_with(|| format!("{l}\n{}", tr(desc)))
+            .selectable_label(is_last, label.as_str())
+            .rich_tip_with(|| format!("{label}\n{}", tr(desc)))
             .clicked()
             && !is_last
         {
@@ -6188,12 +6189,13 @@ fn undo_docker(app: &mut App, ui: &mut Ui) {
         }
     }
     for l in redo.iter().rev() {
+        let label = crate::i18n::history_label(l);
         let _ = ui
             .selectable_label(
                 false,
-                egui::RichText::new(l.to_string()).color(Tokens::text_dim()),
+                egui::RichText::new(label.as_str()).color(Tokens::text_dim()),
             )
-            .rich_tip_with(|| format!("{l}\n{}", tr("docker.redo_row_desc")));
+            .rich_tip_with(|| format!("{label}\n{}", tr("docker.redo_row_desc")));
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
