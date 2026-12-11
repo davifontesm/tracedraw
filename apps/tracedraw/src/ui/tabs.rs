@@ -252,7 +252,7 @@ pub fn document_tabs(app: &mut App, ui: &mut Ui) {
 fn all_drawings_list(app: &App, ui: &mut Ui, rect: Rect) -> Option<usize> {
     let resp = ui.interact(rect, egui::Id::new("doc_tabs_list"), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, tab_fill(false, resp.hovered()));
+    painter.rect_filled(rect, top_corners(), tab_fill(false, resp.hovered()));
     let c = rect.center();
     let col = crate::theme::Tokens::text_dim();
     painter.add(egui::Shape::convex_polygon(
@@ -315,6 +315,14 @@ fn tab_fill(active: bool, hovered: bool) -> Color32 {
     }
 }
 
+fn top_corners() -> egui::CornerRadius {
+    egui::CornerRadius {
+        nw: crate::theme::CONTROL_RADIUS,
+        ne: crate::theme::CONTROL_RADIUS,
+        ..Default::default()
+    }
+}
+
 /// The Welcome Screen tab: a house and the title, with a close button on
 /// hover; `closed`, the house alone, which shows the Welcome Screen
 /// again.
@@ -324,7 +332,7 @@ fn welcome_tab(ui: &mut Ui, active: bool, closed: bool) -> TabClick {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(TAB_HEIGHT), Sense::hover());
         let resp = ui.interact(rect, egui::Id::new(WELCOME_TAB), Sense::click());
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, tab_fill(active, resp.hovered()));
+        painter.rect_filled(rect, top_corners(), tab_fill(active, resp.hovered()));
         house(
             painter,
             rect.center() - Vec2::splat(icon / 2.0),
@@ -357,7 +365,7 @@ fn welcome_tab(ui: &mut Ui, active: bool, closed: bool) -> TabClick {
         .rich_tip(crate::ui::tips::keyed("tabs.close_welcome"));
     let close_hovered = close_resp.hovered();
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, tab_fill(active, resp.hovered()));
+    painter.rect_filled(rect, top_corners(), tab_fill(active, resp.hovered()));
     house(
         painter,
         Pos2::new(rect.left() + 6.0, rect.top() + 5.0),
@@ -430,7 +438,7 @@ fn house(painter: &egui::Painter, o: Pos2, color: Color32) {
 fn new_tab(ui: &mut Ui) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(TAB_HEIGHT), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, tab_fill(false, resp.hovered()));
+    painter.rect_filled(rect, top_corners(), tab_fill(false, resp.hovered()));
     let c = rect.center();
     let s = Stroke::new(2.0, crate::theme::Tokens::text_dim());
     painter.line_segment([c - Vec2::new(7.0, 0.0), c + Vec2::new(7.0, 0.0)], s);
@@ -521,7 +529,7 @@ fn doc_tab(
     } else {
         tab_fill(active, resp.hovered())
     };
-    painter.rect_filled(rect, 0.0, fill);
+    painter.rect_filled(rect, top_corners(), fill);
     painter.galley(
         Pos2::new(
             rect.left() + PAD,

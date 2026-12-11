@@ -165,8 +165,10 @@ impl App {
     /// thumbnail; the others stay (#1152). The file itself is left alone.
     pub fn remove_recent(&mut self, path: &Path) {
         let before = self.settings.recent_files.len();
+        let pinned_before = self.settings.pinned_recents.len();
         self.settings.recent_files.retain(|p| p != path);
-        if self.settings.recent_files.len() != before {
+        self.settings.pinned_recents.retain(|p| p != path);
+        if self.settings.recent_files.len() != before || self.settings.pinned_recents.len() != pinned_before {
             self.settings.save();
         }
         self.recent_thumbs.remove(path);

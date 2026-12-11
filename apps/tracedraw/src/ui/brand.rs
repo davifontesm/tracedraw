@@ -5,6 +5,8 @@
 use egui::epaint::CubicBezierShape;
 use egui::{Color32, Context, CornerRadius, Painter, Pos2, Rect, Stroke, TextureHandle, Vec2};
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::OnceLock;
 
 pub const TOP_LEFT: Color32 = Color32::from_rgb(0x24, 0x44, 0x75);
 pub const TOP_RIGHT: Color32 = Color32::from_rgb(0x1A, 0x31, 0x58);
@@ -35,6 +37,45 @@ pub(crate) fn icon_image() -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_unmultiplied(
         [w, h],
         img.as_raw(),
+    ))
+}
+
+/// Artwork exported from the editable drawing in assets/splash.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn splash_art_image() -> Option<&'static image::RgbaImage> {
+    static ART: OnceLock<Option<image::RgbaImage>> = OnceLock::new();
+    ART.get_or_init(|| {
+        image::load_from_memory(include_bytes!("../../../../assets/splash/0.60.png"))
+            .ok()
+            .map(|image| image.to_rgba8())
+    }).as_ref()
+}
+
+/// The bright symbol of the app icon without its dark tile.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn mark_image() -> Option<image::RgbaImage> {
+    let mut image = image::load_from_memory(include_bytes!("../../../../assets/icon/tracedraw-128.png"))
+        .ok()?
+        .to_rgba8();
+    for pixel in image.pixels_mut() {
+        let peak = pixel.0[..3].iter().copied().max().unwrap_or(0);
+        let opacity = (f32::from(peak.saturating_sub(44)) / 100.0).min(1.0);
+        pixel[3] = (f32::from(pixel[3]) * opacity).round() as u8;
+    }
+    Some(image)
+}
+
+/// The recut artwork with its mark, wordmark and progress track.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn splash_texture(ctx: &Context) -> Option<TextureHandle> {
+    let image = image::load_from_memory(include_bytes!("../../../../assets/splash/cutout.png"))
+        .ok()?
+        .to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    Some(ctx.load_texture(
+        "splash_art",
+        egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()),
+        egui::TextureOptions::LINEAR,
     ))
 }
 

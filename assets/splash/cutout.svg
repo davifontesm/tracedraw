@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="858" height="431" viewBox="0 0 858 431" role="img" aria-labelledby="title description">
+  <title id="title">TraceDraw — abertura com silhueta recortada</title>
+  <desc id="description">Tela de abertura horizontal e translúcida no entorno. A marca e o progresso ficam em uma base curva azul-marinho. Uma fita vetorial assimétrica em azul, violeta e turquesa se entrelaça à direita com o centro vazado.</desc>
+  <defs>
+    <path id="base" d="M71 169C105 134 155 120 219 131C292 144 348 144 402 115C450 89 492 98 530 130C575 167 600 216 594 266C587 326 543 364 487 371C427 379 386 350 335 350C272 351 223 384 155 373C78 361 30 311 27 245C25 215 44 186 71 169Z"/>
+    <path id="fita" d="M413 262C433 191 458 131 505 89C555 44 614 29 673 45C744 64 796 113 814 176C836 252 800 325 739 365C682 402 610 410 553 385C509 365 479 330 477 291C517 325 568 344 623 332C676 320 720 278 736 226C752 173 724 125 675 114C624 102 574 124 540 157C503 193 486 235 465 259C441 285 420 286 413 262Z"/>
+    <clipPath id="clip-base"><use href="#base"/></clipPath>
+    <clipPath id="clip-fita"><use href="#fita"/></clipPath>
+
+    <linearGradient id="base-cor" x1="81" y1="313" x2="516" y2="131" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#101e32"/>
+      <stop offset=".48" stop-color="#111b34"/>
+      <stop offset=".83" stop-color="#1f2a53"/>
+      <stop offset="1" stop-color="#322a64"/>
+    </linearGradient>
+    <linearGradient id="base-borda" x1="104" y1="170" x2="551" y2="372" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8dadc8" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#8797da" stop-opacity=".17"/>
+    </linearGradient>
+    <radialGradient id="base-luz" cx="442" cy="226" r="280" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6751c9" stop-opacity=".29"/>
+      <stop offset="1" stop-color="#38458c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frente" x1="414" y1="237" x2="793" y2="285" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67eaca"/>
+      <stop offset=".26" stop-color="#40d2f3"/>
+      <stop offset=".56" stop-color="#5487fd"/>
+      <stop offset=".79" stop-color="#7a6bf2"/>
+      <stop offset="1" stop-color="#9c79f2"/>
+    </linearGradient>
+    <linearGradient id="volta" x1="503" y1="334" x2="795" y2="190" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#233597"/>
+      <stop offset=".37" stop-color="#5031ac"/>
+      <stop offset=".70" stop-color="#6c41be"/>
+      <stop offset="1" stop-color="#c092f4"/>
+    </linearGradient>
+    <linearGradient id="luz-fita" x1="475" y1="198" x2="743" y2="61" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6bf4e5" stop-opacity=".04"/>
+      <stop offset=".46" stop-color="#b1efff" stop-opacity=".7"/>
+      <stop offset=".82" stop-color="#dfbeff" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#d4acff" stop-opacity=".07"/>
+    </linearGradient>
+    <linearGradient id="borda-fita" x1="448" y1="236" x2="807" y2="195" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c5fff2"/>
+      <stop offset=".45" stop-color="#d5efff" stop-opacity=".88"/>
+      <stop offset="1" stop-color="#f2d7ff" stop-opacity=".7"/>
+    </linearGradient>
+    <linearGradient id="progresso" x1="105" y1="312" x2="272" y2="312" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5df0d3"/>
+      <stop offset=".7" stop-color="#6ebdfc"/>
+      <stop offset="1" stop-color="#9287ff"/>
+    </linearGradient>
+  </defs>
+
+  <g id="base-da-tela">
+    <use href="#base" transform="translate(0 9)" fill="#050816" opacity=".21"/>
+    <use href="#base" fill="url(#base-cor)"/>
+    <g clip-path="url(#clip-base)">
+      <rect x="24" y="90" width="584" height="295" fill="url(#base-luz)"/>
+      <g fill="none" stroke="#98b8ff" opacity=".13">
+        <path d="M20 291C68 350 158 385 259 361C365 335 444 304 520 321"/>
+        <path d="M20 308C77 373 157 393 251 375C365 354 440 318 517 333"/>
+        <path d="M328 160C370 146 422 120 495 112"/>
+        <path d="M344 170C390 157 436 131 512 128" stroke-dasharray="2 5"/>
+      </g>
+    </g>
+    <use href="#base" fill="none" stroke="url(#base-borda)" stroke-width="1.2"/>
+  </g>
+
+  <g id="curva-vazada">
+    <use href="#fita" transform="translate(2 9)" fill="#080b21" opacity=".18"/>
+    <use href="#fita" fill="url(#frente)"/>
+    <g clip-path="url(#clip-fita)">
+      <path d="M673 45C744 64 796 113 814 176C836 252 800 325 739 365C682 402 610 410 553 385C509 365 479 330 477 291C516 324 568 345 623 332C685 318 724 279 736 226C755 172 725 125 675 114C704 108 740 122 764 147C750 101 716 70 673 45Z" fill="url(#volta)"/>
+      <path d="M430 240C455 171 473 133 519 94C571 51 625 35 679 52C706 61 732 75 752 91C711 72 680 69 644 72C587 80 546 116 507 161C480 193 462 230 430 240Z" fill="url(#luz-fita)"/>
+      <path d="M741 145C782 174 797 225 771 279C745 332 686 367 625 369C575 370 521 347 484 304" fill="none" stroke="#cfb1fc" stroke-opacity=".52" stroke-width="1.4"/>
+      <path d="M510 93C560 51 619 35 672 49C735 66 786 113 809 177" fill="none" stroke="url(#borda-fita)" stroke-width="1.6"/>
+      <path d="M418 259C448 266 473 221 499 182C516 156 549 128 578 116" fill="none" stroke="#b5fff4" stroke-opacity=".79" stroke-width="1.2"/>
+      <path d="M781 265C768 312 721 354 678 373C636 389 580 382 548 365" fill="none" stroke="#9a83f1" stroke-opacity=".32"/>
+    </g>
+
+    <g id="nos" fill="none" stroke="#bcdafa" stroke-width="1.3">
+      <path d="M475 136L512 92 555 60M590 368L636 370 689 356M729 159L755 185 769 218" opacity=".75"/>
+      <g stroke="#adcffc" fill="#1b2954">
+        <circle cx="475" cy="136" r="3.05"/>
+        <circle cx="555" cy="60" r="3.05"/>
+        <circle cx="590" cy="368" r="3.05"/>
+        <circle cx="689" cy="356" r="3.05"/>
+        <circle cx="729" cy="159" r="3.05"/>
+        <circle cx="769" cy="218" r="3.05"/>
+      </g>
+      <g fill="#bafff3" stroke="#ebfffd">
+        <rect x="508.1" y="88.1" width="7.8" height="7.8" rx="1"/>
+        <rect x="632.1" y="366.1" width="7.8" height="7.8" rx="1"/>
+        <rect x="751.1" y="181.1" width="7.8" height="7.8" rx="1"/>
+      </g>
+    </g>
+  </g>
+
+  <g id="marca-e-progresso" font-family="Inter, DejaVu Sans, sans-serif">
+    <g transform="translate(107 164) scale(.68)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 39L16 3M40 47L53 11" stroke="#68c8f7" stroke-width="2"/>
+      <path d="M3 39C15 7 38 43 53 11" stroke="#f0f7ff" stroke-width="4.6"/>
+      <g fill="#74deff" stroke="none">
+        <circle cx="16" cy="3" r="3"/>
+        <circle cx="40" cy="47" r="3"/>
+        <rect x=".25" y="36.25" width="5.5" height="5.5" rx="1"/>
+        <rect x="50.25" y="8.25" width="5.5" height="5.5" rx="1"/>
+      </g>
+    </g>
+    <text x="105" y="250" fill="#f3f8ff" font-size="52" font-weight="750" letter-spacing="-1.35"><tspan>Trace</tspan><tspan fill="#9ad8ff">Draw</tspan></text>
+    <rect x="109" y="314" width="269" height="3" rx="1.5" fill="#334263"/>
+  </g>
+</svg>

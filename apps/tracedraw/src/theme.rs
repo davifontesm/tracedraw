@@ -674,8 +674,8 @@ fn icon_button_in(t: Theme, hovered: bool, on: bool) -> Option<(Color32, egui::S
 /// [`Tokens::icon_button`]) under the icon.
 pub fn paint_icon_button(painter: &egui::Painter, rect: egui::Rect, hovered: bool, on: bool) {
     if let Some((fill, line)) = Tokens::icon_button(hovered, on) {
-        painter.rect_filled(rect, 2.0, fill);
-        painter.rect_stroke(rect, 2.0, line, egui::StrokeKind::Inside);
+        painter.rect_filled(rect, CONTROL_RADIUS, fill);
+        painter.rect_stroke(rect, CONTROL_RADIUS, line, egui::StrokeKind::Inside);
     }
 }
 
@@ -773,6 +773,9 @@ pub fn set_button_sizes(
     store_size(&TOOLBOX_SIZE, size_index(toolbox.unwrap_or(bars)));
 }
 
+/// The corner radius for controls, menus and dialogs.
+pub const CONTROL_RADIUS: u8 = 6;
+
 pub fn visuals() -> Visuals {
     let mut v = if theme().is_dark() {
         Visuals::dark()
@@ -842,12 +845,14 @@ pub fn visuals() -> Visuals {
         v.hyperlink_color = col(c.hot_light);
         v.warn_fg_color = col(c.hot_light);
     }
-    v.widgets.noninteractive.corner_radius = 2.0.into();
-    v.widgets.inactive.corner_radius = 2.0.into();
-    v.widgets.hovered.corner_radius = 2.0.into();
-    v.widgets.active.corner_radius = 2.0.into();
-    v.window_corner_radius = 2.0.into();
-    v.menu_corner_radius = 2.0.into();
+    let radius = egui::CornerRadius::same(CONTROL_RADIUS);
+    v.widgets.noninteractive.corner_radius = radius;
+    v.widgets.inactive.corner_radius = radius;
+    v.widgets.hovered.corner_radius = radius;
+    v.widgets.active.corner_radius = radius;
+    v.widgets.open.corner_radius = radius;
+    v.window_corner_radius = radius;
+    v.menu_corner_radius = radius;
     v
 }
 
@@ -1822,5 +1827,18 @@ mod glyph_tests {
             "symbols no bundled font has:\n{}",
             missing.join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod rounded_control_tests {
+    #[test]
+    fn controls_menus_and_windows_share_six_point_corners() {
+        let visuals = super::visuals();
+        let rounded = egui::CornerRadius::same(6);
+        assert_eq!(visuals.widgets.inactive.corner_radius, rounded);
+        assert_eq!(visuals.widgets.open.corner_radius, rounded);
+        assert_eq!(visuals.window_corner_radius, rounded);
+        assert_eq!(visuals.menu_corner_radius, rounded);
     }
 }

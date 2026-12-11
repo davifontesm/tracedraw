@@ -663,6 +663,7 @@ pub fn run() -> eframe::Result<()> {
         // window it becomes could then neither be resized nor maximized.
         egui::ViewportBuilder::default()
             .with_inner_size(splash::SIZE)
+            .with_transparent(true)
             .with_decorations(false)
             .with_resizable(true)
             .with_title("TraceDraw")
@@ -1194,6 +1195,14 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.splash.is_some() {
+            return [0.0; 4];
+        }
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
     /// Characters the windowing layer lost (input methods on Windows,
     /// #1151) and what Android's on-screen keyboard typed (#1309) join the
     /// frame's input. A graphics tablet's
@@ -1272,6 +1281,7 @@ impl eframe::App for Shell {
             // Fonts not read yet are installed once they are.
             self.fonts = splash.take_fonts();
             self.splash = None;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Transparent(false));
             let built = web_time::Instant::now();
             let mut app = app::App::new(ui.ctx(), self.open.take());
             log::info!(

@@ -22,12 +22,12 @@ use crate::i18n::{tr, trf};
 use crate::settings::Settings;
 use crate::theme::FontLoad;
 use crate::ui::brand;
-use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Stroke, TextureHandle, Vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, TextureHandle, Vec2};
 use std::path::Path;
 use web_time::{Duration, Instant};
 
 /// The splash window's size in points.
-pub const SIZE: Vec2 = Vec2::new(640.0, 380.0);
+pub const SIZE: Vec2 = Vec2::new(858.0, 431.0);
 /// The main window's size when none was kept, and its minimum.
 pub const DEFAULT_SIZE: Vec2 = Vec2::new(1600.0, 950.0);
 /// Small enough for a 1280 x 720 screen with a taskbar, at any interface
@@ -109,7 +109,7 @@ pub struct Splash {
     /// Splash frames drawn, and the input time of the first one (#1911).
     frames: u32,
     first_time: Option<f64>,
-    icon: Option<TextureHandle>,
+    artwork: Option<TextureHandle>,
     /// The least time the splash stays up, in seconds (Options > General,
     /// #4340): 0 lets it go as soon as the editor can be built.
     least_seconds: f64,
@@ -149,7 +149,7 @@ impl Splash {
             last_frame_drawn: false,
             frames: 0,
             first_time: None,
-            icon: brand::icon(ctx),
+            artwork: brand::splash_texture(ctx),
             least_seconds: 0.0,
             reset_requested: false,
             had_focus: false,
@@ -200,7 +200,7 @@ impl Splash {
             progress(elapsed, fonts_ready),
             texts.then_some(status.as_str()),
             texts,
-            self.icon.as_ref(),
+            self.artwork.as_ref(),
         );
         if fonts_ready {
             // The editor is built in the next frame, with this one on the
@@ -269,111 +269,88 @@ pub fn progress(elapsed: Duration, fonts_ready: bool) -> f32 {
     WAITING_FILL * eased + (CREEP_FILL - WAITING_FILL) * (1.0 - (-late * 1.1).exp())
 }
 
-/// Paint the splash over the whole of `ui`. `texts` draws the tagline and
-/// the copyright line (left out while the fonts for the language load).
+/// Draw the approved artwork over a clear window, with live status and progress.
 fn paint(
     ui: &mut egui::Ui,
     progress: f32,
     status: Option<&str>,
     texts: bool,
-    icon: Option<&TextureHandle>,
+    artwork: Option<&TextureHandle>,
 ) {
-    let rect = ui.max_rect();
+    let viewport = ui.max_rect();
+    let scale = (viewport.width() / SIZE.x).min(viewport.height() / SIZE.y);
+    let rect = Rect::from_center_size(viewport.center(), SIZE * scale);
     let painter = ui.painter_at(rect);
-    brand::gradient(&painter, rect);
-    let s = (rect.width() / SIZE.x).min(rect.height() / SIZE.y).max(0.5);
-    brand::curves(&painter, rect, 1.35 * s, &[0.24, 0.62]);
+    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * scale;
+    let left = 109.0;
+    let right = 378.0;
+    let text_color = Color32::from_rgb(0xB8, 0xC8, 0xE1);
 
-    let pad = 44.0 * s;
-    let icon_rect = Rect::from_min_size(rect.min + Vec2::new(pad, 64.0 * s), Vec2::splat(96.0 * s));
-    brand::paint_icon(&painter, icon, icon_rect);
-    let name = brand::name_galley(&painter, 46.0 * s);
-    let tagline = texts.then(|| {
-        painter.layout_no_wrap(
-            tr("dialog.about_tagline"),
-            FontId::proportional(17.0 * s),
-            brand::TAGLINE,
-        )
-    });
-    let block_h = name.size().y + tagline.as_ref().map_or(0.0, |g| g.size().y + 2.0 * s);
-    let left = icon_rect.right() + 24.0 * s;
-    let mut y = icon_rect.center().y - block_h / 2.0;
-    let name_h = name.size().y;
-    painter.galley(Pos2::new(left, y), name, Color32::WHITE);
-    y += name_h + 2.0 * s;
-    if let Some(g) = tagline {
-        painter.galley(Pos2::new(left + 2.0 * s, y), g, brand::TAGLINE);
-    }
-
-    // A darker strip along the bottom for the status, the progress bar
-    // and the footer, over the ends of the curves.
-    let bar_y = rect.bottom() - 54.0 * s;
-    let strip = Rect::from_min_max(
-        Pos2::new(rect.left(), bar_y - 40.0 * s),
-        rect.right_bottom(),
-    );
-    painter.rect_filled(
-        strip,
-        CornerRadius::ZERO,
-        Color32::from_rgba_unmultiplied(0x0A, 0x12, 0x22, 225),
-    );
-    painter.hline(
-        strip.x_range(),
-        strip.top(),
-        Stroke::new(1.0, Color32::from_white_alpha(22)),
-    );
-
-    // The progress bar with the status above it.
-    let track = Rect::from_min_max(
-        Pos2::new(rect.left() + pad, bar_y),
-        Pos2::new(rect.right() - pad, bar_y + 3.0 * s),
-    );
-    painter.rect_filled(track, CornerRadius::same(2), Color32::from_white_alpha(30));
-    let mut fill = track;
-    fill.set_width(track.width() * progress.clamp(0.0, 1.0));
-    painter.rect_filled(fill, CornerRadius::same(2), brand::CURVE);
-    if let Some(text) = status {
-        let g = painter.layout_no_wrap(
-            text.to_string(),
-            FontId::proportional(13.0 * s),
-            brand::TAGLINE,
+    if let Some(art) = artwork {
+        painter.image(
+            art.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
         );
-        let h = g.size().y;
-        painter.galley(
-            Pos2::new(track.left(), bar_y - 8.0 * s - h),
-            g,
-            brand::TAGLINE,
-        );
+    } else {
+        painter.rect_filled(rect.shrink(25.0 * scale), CornerRadius::same(18), brand::BOTTOM);
+        painter.galley(at(105.0, 199.0), brand::name_galley(&painter, 52.0 * scale), Color32::WHITE);
     }
-
-    // The footer: copyright on the left, version on the right.
-    let foot_y = rect.bottom() - 34.0 * s;
-    let small = FontId::proportional(11.5 * s);
     if texts {
-        let g = painter.layout_no_wrap(
-            trf(
-                "dialog.about_copyright",
-                &[("name", env!("CARGO_PKG_AUTHORS"))],
-            ),
-            small.clone(),
+        painter.text(
+            at(108.0, 281.0),
+            Align2::LEFT_BOTTOM,
+            tr("dialog.about_tagline"),
+            FontId::proportional(15.0 * scale),
+            text_color,
+        );
+        let copyright = trf(
+            "dialog.about_copyright",
+            &[("name", env!("CARGO_PKG_AUTHORS"))],
+        );
+        painter.text(
+            at(left, 342.0),
+            Align2::LEFT_BOTTOM,
+            copyright,
+            FontId::proportional(10.5 * scale),
             brand::FOOTNOTE,
         );
-        painter.galley(Pos2::new(track.left(), foot_y), g, brand::FOOTNOTE);
     }
-    let v = painter.layout_no_wrap(
+    if let Some(status) = status {
+        let status_area = Rect::from_min_max(at(left, 286.0), at(326.0, 307.0));
+        painter.with_clip_rect(status_area).text(
+            status_area.left_bottom(),
+            Align2::LEFT_BOTTOM,
+            status,
+            FontId::proportional(12.0 * scale),
+            text_color,
+        );
+    }
+    painter.text(
+        at(right, 307.0),
+        Align2::RIGHT_BOTTOM,
         format!("v{}", env!("CARGO_PKG_VERSION")),
-        small,
-        brand::FOOTNOTE,
+        FontId::proportional(12.0 * scale),
+        text_color,
     );
-    let vw = v.size().x;
-    painter.galley(Pos2::new(track.right() - vw, foot_y), v, brand::FOOTNOTE);
 
-    painter.rect_stroke(
-        rect.shrink(0.5),
-        CornerRadius::ZERO,
-        Stroke::new(1.0, Color32::from_white_alpha(40)),
-        egui::StrokeKind::Inside,
+    let fill = Rect::from_min_max(
+        at(left, 314.0),
+        at(egui::lerp(left..=right, progress.clamp(0.0, 1.0)), 317.0),
     );
+    if fill.is_positive() {
+        let mut mesh = egui::Mesh::default();
+        let from = Color32::from_rgb(0x5D, 0xF0, 0xD3);
+        let to = Color32::from_rgb(0x92, 0x87, 0xFF);
+        mesh.colored_vertex(fill.left_top(), from);
+        mesh.colored_vertex(fill.right_top(), to);
+        mesh.colored_vertex(fill.right_bottom(), to);
+        mesh.colored_vertex(fill.left_bottom(), from);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(mesh);
+    }
 }
 
 /// The main window's size: the one kept from the last session when it

@@ -88,6 +88,7 @@ pub fn dialog_topic(d: &Dialog, options: OptionsPage) -> &'static str {
         Dialog::NudgeDistance { .. } => "pages-layout/document-options#rulers",
         Dialog::DocumentProperties(_) => "pages-layout/document-properties",
         Dialog::ConfirmClose | Dialog::ConfirmRevert => "get-started/open-and-save#closing",
+        Dialog::ConfirmClearRecent => "get-started/open-and-save#open",
         Dialog::ConfirmResetSettings => "customize/reset-settings",
         #[cfg(not(target_arch = "wasm32"))]
         Dialog::ProblemReport(_) => "welcome/about-and-updates#problem-reports",
@@ -518,6 +519,7 @@ mod tests {
             },
             Dialog::ConfirmResetSettings,
             Dialog::ConfirmRevert,
+            Dialog::ConfirmClearRecent,
             Dialog::Updates,
             Dialog::Benchmark,
             Dialog::SizesAreas(Default::default()),

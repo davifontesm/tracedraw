@@ -337,6 +337,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved_palettes: Vec<crate::palette_gen::SavedPalette>,
     pub recent_files: Vec<PathBuf>,
+    #[serde(default)]
+    pub pinned_recents: Vec<PathBuf>,
     /// Options > General: how many documents the recent list keeps, 1 to
     /// `RECENT_DOCUMENTS_MAX` (#4608); the Welcome Screen shows them all,
     /// File > Open Recent the first 10.
@@ -3574,6 +3576,7 @@ impl Default for Settings {
             interface_terms: Vec::new(),
             saved_palettes: Vec::new(),
             recent_files: Vec::new(),
+            pinned_recents: Vec::new(),
             recent_documents: default_recent_documents(),
             workspace: "default".into(),
             custom_workspace: None,
@@ -4026,6 +4029,7 @@ impl Settings {
         Settings {
             saved_palettes: self.saved_palettes.clone(),
             recent_files: self.recent_files.clone(),
+            pinned_recents: self.pinned_recents.clone(),
             last_dir: self.last_dir.clone(),
             pattern_folder: self.pattern_folder.clone(),
             last_export_dir: self.last_export_dir.clone(),
@@ -4267,6 +4271,9 @@ impl Settings {
         // Browser uploads and downloads have no path to reopen.
         if crate::files::WEB {
             return;
+        }
+        if let Some(pinned) = self.pinned_recents.iter_mut().find(|p| same_document(p, path)) {
+            *pinned = path.to_path_buf();
         }
         self.recent_files.retain(|p| !same_document(p, path));
         self.recent_files.insert(0, path.to_path_buf());

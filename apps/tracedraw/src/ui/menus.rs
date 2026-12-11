@@ -20,14 +20,14 @@ const SHORTCUT_PAD: f32 = 28.0;
 const FONT: f32 = 13.0;
 const SEPARATOR_HEIGHT: f32 = 7.0;
 
-/// The style of menu pop-ups: white, a one-pixel grey frame, square
-/// corners, rows touching. With Translucent menus on (Customization >
+/// The style of menu pop-ups: a one-pixel frame, rounded corners,
+/// and touching rows. With Translucent menus on (Customization >
 /// Appearance) the body lets the window show through.
 pub(crate) fn menu_popup_style(style: &mut egui::Style) {
     egui::containers::menu::menu_style(style);
     style.visuals.window_fill = crate::theme::menu_fill(crate::theme::Tokens::menu());
     style.visuals.window_stroke = egui::Stroke::new(1.0, crate::theme::Tokens::window_border());
-    style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(crate::theme::CONTROL_RADIUS);
     style.visuals.popup_shadow = crate::theme::shadow(egui::epaint::Shadow {
         offset: [2, 2],
         blur: 4,
@@ -37,8 +37,8 @@ pub(crate) fn menu_popup_style(style: &mut egui::Style) {
     style.spacing.menu_margin = egui::Margin {
         left: 0,
         right: 0,
-        top: 2,
-        bottom: 2,
+        top: 4,
+        bottom: 4,
     };
     style.spacing.item_spacing.y = 0.0;
     style.override_font_id = Some(egui::FontId::proportional(FONT));
@@ -118,7 +118,7 @@ fn body_rows<R>(ui: &mut Ui, width_id: egui::Id, add: impl FnOnce(&mut Ui) -> R)
         slot,
         egui::Shape::rect_filled(
             gutter,
-            0.0,
+            egui::CornerRadius { nw: 4, sw: 4, ..Default::default() },
             crate::theme::menu_fill(crate::theme::Tokens::menu_gutter()),
         ),
     );
@@ -280,7 +280,7 @@ fn menu_row_at(
 fn highlight(rect: egui::Rect) -> egui::Shape {
     egui::Shape::Rect(egui::epaint::RectShape::new(
         rect.shrink2(egui::vec2(2.0, 0.0)),
-        0.0,
+        4,
         crate::theme::Tokens::menu_hover(),
         egui::Stroke::new(1.0, crate::theme::Tokens::menu_hover_line()),
         egui::StrokeKind::Inside,
@@ -3798,7 +3798,7 @@ fn file_menu(app: &mut App, ui: &mut Ui) {
             app.open_image_in_editor_dialog();
         }
     });
-    let recent = app.settings.recent_files.clone();
+    let recent = crate::ui::welcome::recent_paths(&app.settings);
     sub(ui, "menu.file.open_recent", |ui| {
         if recent.is_empty() {
             ui.add_enabled(
@@ -3823,10 +3823,7 @@ fn file_menu(app: &mut App, ui: &mut Ui) {
         if !recent.is_empty() {
             sep(ui);
             if item(ui, "menu.file.clear_recent", "", true) {
-                app.settings.recent_files.clear();
-                crate::thumbnails::clear();
-                app.recent_thumbs.clear();
-                app.settings.save();
+                app.dialog = Dialog::ConfirmClearRecent;
             }
         }
     });
@@ -7494,5 +7491,15 @@ mod context_menu_order_tests {
             assert_eq!(visits, ["back", "forward"]);
         });
         output.textures_delta.clear();
+    }
+}
+
+#[cfg(test)]
+mod popup_corner_tests {
+    #[test]
+    fn context_menu_frame_uses_rounded_corners() {
+        let mut style = egui::Style::default();
+        super::menu_popup_style(&mut style);
+        assert_eq!(egui::Frame::menu(&style).corner_radius, egui::CornerRadius::same(6));
     }
 }

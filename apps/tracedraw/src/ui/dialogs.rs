@@ -1767,6 +1767,7 @@ pub enum Dialog {
     /// File > Revert asks first: it drops every change since the drawing
     /// was saved, and Undo cannot bring them back (#5442).
     ConfirmRevert,
+    ConfirmClearRecent,
     /// TraceDraw stopped responding (this run, or the last one, which was
     /// ended) or the last run ended with an error: send the report?
     /// (hang_watch.rs)
@@ -3821,6 +3822,26 @@ pub fn show(app: &mut App, ctx: &Context) {
                     answer_revert(app, pick == 0);
                     return;
                 }
+                None => {}
+            }
+        }
+        Dialog::ConfirmClearRecent => {
+            let (clear, cancel) = (tr("menu.file.clear_recent"), tr("dialog.cancel"));
+            match crate::ui::chrome::message_box(
+                ctx,
+                crate::ui::chrome::MessageIcon::Question,
+                &tr("welcome.clear_recent_question"),
+                &[&clear, &cancel],
+            ) {
+                Some(0) => {
+                    app.settings.recent_files.clear();
+                    app.settings.pinned_recents.clear();
+                    crate::thumbnails::clear();
+                    app.recent_thumbs.clear();
+                    app.settings.save();
+                    close = true;
+                }
+                Some(_) => close = true,
                 None => {}
             }
         }

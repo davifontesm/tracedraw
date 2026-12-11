@@ -12,12 +12,12 @@ everything, and can also save `.cdr` files. It opens many other formats; see
 
 The drawing opens in a new tab. To open a drawing you used recently, use
 [[menu.file > menu.file.open_recent]], the arrow of the Open button, or the
-list on the Welcome Screen, which shows each drawing's name, folder, size and
-last edit in a table when the window is wide enough;
-[[menu.file.clear_recent]] empties the list. To
-take one drawing off the Welcome Screen list, point at it and click the x at
-its right, or right-click it and choose [[welcome.remove_recent]]; the file
-itself stays where it is.
+Welcome Screen. Use the thumbnail grid or the list, search for a drawing,
+sort by name, size or last edit, and pin drawings to the top. The list also
+shows the folder when there is room.
+[[menu.file.clear_recent]] asks before clearing the list, including pins.
+To remove one drawing from the list, point at it and click the x or use
+[[welcome.remove_recent]] in its context menu. This leaves the drawing on disk.
 [[menu.file > menu.file.import]] (<kbd>Ctrl+I</kbd>) instead adds the
 content of a file to the drawing that is open; see
 [Importing files](../file-formats/import.md).

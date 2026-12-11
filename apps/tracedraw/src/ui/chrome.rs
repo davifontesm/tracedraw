@@ -5,7 +5,7 @@
 //! right-aligned before 28 px fields, white text fields and grey lists
 //! with a grey border (blue while typing), spin fields, push buttons.
 
-use crate::theme::Tokens;
+use crate::theme::{CONTROL_RADIUS, Tokens};
 use egui::{
     Align2, Color32, Context, CornerRadius, FontId, Frame, Margin, Pos2, Rect, Sense, Stroke, Ui,
     Vec2,
@@ -47,7 +47,8 @@ pub fn dialog(ctx: &Context, id: &str, title: &str, size: Vec2, add: impl FnOnce
         placed(w, ctx, egui::Id::new(id))
             .frame(
                 Frame::new()
-                    .fill(crate::theme::Tokens::title_bar())
+                    .fill(Tokens::title_bar())
+                    .corner_radius(CONTROL_RADIUS)
                     .stroke(Stroke::new(1.0, crate::theme::Tokens::window_border()))
                     .inner_margin(Margin::ZERO),
             )
@@ -98,7 +99,8 @@ pub fn dialog(ctx: &Context, id: &str, title: &str, size: Vec2, add: impl FnOnce
     placed(w, ctx, egui::Id::new(id))
         .frame(
             Frame::new()
-                .fill(crate::theme::Tokens::title_bar())
+                .fill(Tokens::title_bar())
+                    .corner_radius(CONTROL_RADIUS)
                 .stroke(Stroke::new(1.0, crate::theme::Tokens::window_border()))
                 .shadow(crate::theme::shadow(egui::epaint::Shadow {
                     offset: [0, 4],
@@ -769,7 +771,8 @@ pub fn uncovered(screen: Rect, holes: &[Rect]) -> Vec<Rect> {
 /// The frame of every dialog window: white, a grey border and a shadow.
 fn window_frame() -> Frame {
     Frame::new()
-        .fill(crate::theme::Tokens::title_bar())
+        .fill(Tokens::title_bar())
+                    .corner_radius(CONTROL_RADIUS)
         .stroke(Stroke::new(1.0, crate::theme::Tokens::window_border()))
         .shadow(crate::theme::shadow(egui::epaint::Shadow {
             offset: [0, 4],
@@ -1119,7 +1122,8 @@ fn title_bar_with(
     maximized: Option<bool>,
 ) -> (bool, bool) {
     let painter = ui.painter();
-    painter.rect_filled(bar, 0.0, crate::theme::Tokens::title_bar());
+    let top = CornerRadius { nw: CONTROL_RADIUS, ne: CONTROL_RADIUS, ..Default::default() };
+    painter.rect_filled(bar, top, Tokens::title_bar());
     painter.text(
         Pos2::new(bar.left() + 12.0, bar.center().y),
         Align2::LEFT_CENTER,
@@ -1135,7 +1139,7 @@ fn title_bar_with(
     let resp =
         crate::ui::tips::RichTip::rich_tip(resp, crate::ui::tips::keyed("dialog.close_window"));
     let color = if resp.hovered() {
-        ui.painter().rect_filled(close, 0.0, CLOSE_HOVER);
+        ui.painter().rect_filled(close, CornerRadius { nw: 0, ..top }, CLOSE_HOVER);
         Color32::WHITE
     } else {
         crate::theme::Tokens::text()
@@ -1195,7 +1199,7 @@ fn title_bar_with(
     (resp.clicked(), max_clicked)
 }
 
-/// Controls inside a dialog body: square corners, grey borders, the blue
+/// Controls inside a dialog body: rounded corners, grey borders, the blue
 /// border while typing, grey lists and buttons.
 pub fn form_style(ui: &mut Ui) {
     let v = ui.visuals_mut();
@@ -1205,7 +1209,7 @@ pub fn form_style(ui: &mut Ui) {
         &mut v.widgets.active,
         &mut v.widgets.open,
     ] {
-        w.corner_radius = CornerRadius::ZERO;
+        w.corner_radius = CornerRadius::same(CONTROL_RADIUS);
         w.expansion = 0.0;
     }
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, crate::theme::Tokens::control_border());

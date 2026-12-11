@@ -116,9 +116,9 @@ pub fn hand_over() {
 /// the next one: long enough for that start to show its own.
 pub const HAND_OVER: std::time::Duration = std::time::Duration::from_millis(1500);
 
-/// The splash's size in points, as the splash drawn by the renderer.
+/// The system splash's size in points while the renderer starts.
 pub fn size_points() -> (f32, f32) {
-    (crate::splash::SIZE.x, crate::splash::SIZE.y)
+    (640.0, 380.0)
 }
 
 /// A pixel `0x00RRGGBB`, as a 32-bit bottom-up or top-down DIB holds it.
@@ -179,12 +179,24 @@ pub fn compose(w: usize, h: usize, phase: f32, icon: Option<&image::RgbaImage>) 
     use crate::ui::brand;
     let l = layout(w, h);
     let mut px = vec![0u32; w * h];
+    if w == 0 || h == 0 {
+        return px;
+    }
+    let artwork = brand::splash_art_image();
     let (wf, hf) = ((w.max(2) - 1) as f32, (h.max(2) - 1) as f32);
     for y in 0..h {
         let ty = y as f32 / hf;
         for x in 0..w {
-            let top = mix(brand::TOP_LEFT, brand::TOP_RIGHT, x as f32 / wf);
-            px[y * w + x] = rgb(mix(top, brand::BOTTOM, ty));
+            let tx = x as f32 / wf;
+            px[y * w + x] = if let Some(image) = artwork {
+                let x = (tx * image.width().saturating_sub(1) as f32).round() as u32;
+                let y = (ty * image.height().saturating_sub(1) as f32).round() as u32;
+                let [r, g, b, _] = image.get_pixel(x, y).0;
+                rgb(Color32::from_rgb(r, g, b))
+            } else {
+                let top = mix(brand::TOP_LEFT, brand::TOP_RIGHT, tx);
+                rgb(mix(top, brand::BOTTOM, ty))
+            };
         }
     }
     // The darker strip with a faint line along its top.
@@ -254,10 +266,7 @@ pub fn compose(w: usize, h: usize, phase: f32, icon: Option<&image::RgbaImage>) 
 /// The 128 px application icon, decoded for the system splash.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn icon_image() -> Option<image::RgbaImage> {
-    let bytes = include_bytes!("../../../assets/icon/tracedraw-128.png");
-    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-        .ok()
-        .map(|i| i.to_rgba8())
+    crate::ui::brand::mark_image()
 }
 
 #[cfg(windows)]
@@ -597,9 +606,10 @@ mod tests {
         assert!(lum(top) > lum(bottom), "{top:06x} {bottom:06x}");
         // The icon changes the pixels in its box.
         let (ix, iy, side) = l.icon;
-        let c = ((iy + side / 2.0) as usize) * w + (ix + side / 2.0) as usize;
         let plain = compose(w, h, 0.5, None);
-        assert_ne!(px[c], plain[c]);
+        assert!((iy as usize..(iy + side) as usize).any(|y| {
+            (ix as usize..(ix + side) as usize).any(|x| px[y * w + x] != plain[y * w + x])
+        }));
         // The moving part of the bar is somewhere along the bar's row.
         let row = l.bar_y as usize * w;
         let bar = rgb(crate::ui::brand::CURVE);
