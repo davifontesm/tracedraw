@@ -8,7 +8,7 @@ use zip::write::SimpleFileOptions;
 
 fn drawing() -> Vec<u8> {
     let mut doc = Document::new("Pictures", Size::new(120.0, 60.0));
-    for (index, colour) in [[0, 80, 200, 255], [240, 10, 40, 255]]
+    for (index, colour) in [[0u8, 80, 200, 255], [240, 10, 40, 255]]
         .into_iter()
         .enumerate()
     {

@@ -51,6 +51,9 @@ fn store_in(
         ));
     }
     fill(&mut file)?;
+    // Surface delayed write errors before lending any bytes to the parser.
+    file.sync_data()?;
+    let _ = rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed);
     if file.metadata()?.len() == 0 {
         return Ok(Bytes::new());
     }

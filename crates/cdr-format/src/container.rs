@@ -375,7 +375,12 @@ impl StreamPlan {
         for (name, member) in names.iter().zip(&self.members) {
             if let (Some(write), Some((path, size))) = (store, member) {
                 if self.disk && *size >= DISK_MEMBER {
-                    let mut source = archive.by_name(path)?.take(member_limit(*size));
+                    let member = archive.by_name(path)?;
+                    let declared = member.size();
+                    let limit = member_limit(declared);
+                    // When the last byte fills the declared length, the ZIP
+                    // reader checks its checksum on one final read at EOF.
+                    let mut source = member.take(limit + u64::from(declared == limit));
                     let mut read = 0u64;
                     let mut damaged = None;
                     let mut started = false;
@@ -392,8 +397,9 @@ impl StreamPlan {
                                     break;
                                 }
                             };
-                            dst.write_all(&block[..n])?;
-                            read += n as u64;
+                            let keep = n.min(limit.saturating_sub(read) as usize);
+                            dst.write_all(&block[..keep])?;
+                            read += keep as u64;
                         }
                         Ok(())
                     });
