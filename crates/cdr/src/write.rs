@@ -3490,8 +3490,9 @@ pub(crate) fn bmp_record_with(
     size_mm: (f64, f64),
     inks: Option<&[u8]>,
 ) -> Option<(Vec<u8>, u32, u32)> {
-    let pm = tiny_skia::Pixmap::decode_png(png).ok()?;
-    let (w, h) = (pm.width(), pm.height());
+    // The CDR record stores color and alpha separately. A render pixmap
+    // premultiplies RGB, losing the original colors at low alpha.
+    let (w, h, rgba) = tracedraw_core::bitmap_warp::decode_rgba(png)?;
     if w == 0 || h == 0 {
         return None;
     }
@@ -3499,9 +3500,8 @@ pub(crate) fn bmp_record_with(
     let (model, bpp) = if inks.is_some() { (3, 32) } else { (1, 24) };
     let stride = (w as usize * bpp as usize).div_ceil(32) * 4;
     let mut pixels = vec![0u8; stride * h as usize];
-    let src = pm.pixels();
     let mask_stride = (w as usize).div_ceil(4) * 4;
-    let see_through = src.iter().any(|p| p.alpha() < 255);
+    let see_through = rgba.chunks_exact(4).any(|p| p[3] < 255);
     let mut mask = vec![
         0u8;
         if see_through {
@@ -3510,15 +3510,12 @@ pub(crate) fn bmp_record_with(
             0
         }
     ];
-    for row in 0..h as usize {
+    for (row, source_row) in rgba.chunks_exact(w as usize * 4).enumerate() {
         let at = (h as usize - 1 - row) * stride;
         let mask_at = (h as usize - 1 - row) * mask_stride;
-        for x in 0..w as usize {
-            let Some(p) = src.get(row * w as usize + x).map(|p| p.demultiply()) else {
-                continue;
-            };
+        for (x, p) in source_row.chunks_exact(4).enumerate() {
             if let Some(m) = mask.get_mut(mask_at + x) {
-                *m = p.alpha();
+                *m = p[3];
             }
             match inks {
                 Some(ink) => {
@@ -3532,7 +3529,7 @@ pub(crate) fn bmp_record_with(
                 }
                 None => {
                     if let Some(px) = pixels.get_mut(at + x * 3..at + x * 3 + 3) {
-                        px.copy_from_slice(&[p.blue(), p.green(), p.red()]);
+                        px.copy_from_slice(&[p[2], p[1], p[0]]);
                     }
                 }
             }

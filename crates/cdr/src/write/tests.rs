@@ -10042,6 +10042,38 @@ fn enveloped_artistic_text_is_written_as_enveloped_text() {
 /// frame shape's own was written, so the picture was saved opaque
 /// (#2513).
 #[test]
+fn cdr_22_keeps_rgb_values_even_under_transparent_pixels() {
+    use tracedraw_core::bitmap_warp::{decode_rgba, encode_rgba};
+
+    // Two rows give the writer opaque, partially transparent and fully
+    // transparent pixels, including colors a premultiplied pixmap rounds.
+    let pixels = [
+        255, 140, 19, 255, 61, 117, 243, 21, 33, 99, 171, 0, 13, 127, 77, 128, 11, 255, 63, 1, 11,
+        89, 250, 200,
+    ];
+    let mut doc = doc_with(Vec::new());
+    let id = doc.ids_mut().shape();
+    doc.pages[0].layers[0].shapes.push(Shape::new(
+        id,
+        ShapeKind::Bitmap {
+            rect: Rect::new(0.0, 0.0, 30.0, 20.0),
+            width_px: 3,
+            height_px: 2,
+            png: encode_rgba(3, 2, &pixels).unwrap().into(),
+            fx: None,
+        },
+    ));
+    let bytes = document_to_cdr_version(&doc, 22);
+    let (read, report) = crate::open_bytes(&bytes, "back").unwrap();
+    assert_eq!(report.version, Some(crate::Version(22)));
+    assert_eq!(report.skipped_objects, 0);
+    let ShapeKind::Bitmap { png, .. } = &read.pages[0].layers[0].shapes[0].kind else {
+        panic!("expected the saved bitmap");
+    };
+    assert_eq!(decode_rgba(png).unwrap(), (3, 2, pixels.to_vec()));
+}
+
+#[test]
 fn a_picture_in_a_frame_keeps_its_transparency() {
     let png = {
         let mut pm = tiny_skia::Pixmap::new(4, 4).expect("pixmap");
