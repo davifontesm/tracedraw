@@ -1252,19 +1252,20 @@ pub(crate) fn with_data(mut data: Vec<(String, String)>, d: &Dimension) -> Vec<(
 /// object of `layers`, or else on one of its segments (an edge, its
 /// midpoint or any point along it, #1178): within `tol` mm of it. A node
 /// wins over a segment, so a corner stays a corner. The Dimension tool
-/// reaches 3 pixels; a script's dimension, typed to the object's
-/// corners, holds to them too (#2348).
+/// reaches 3 pixels. Scripts can anchor at explicit coordinates, including
+/// coordinates of objects inside a closed clip frame (#2348).
 pub(crate) fn anchors_on(
     layers: &[&tracedraw_core::Layer],
     d: &Dimension,
     tol: f64,
 ) -> Vec<Anchor> {
-    anchors_on_with_edge_tol(layers, d, tol, tol)
+    anchors_on_with_edge_tol(layers, d, tol, tol, true)
 }
 
 fn collect_measurable_shapes<'a>(
     s: &'a Shape,
     parent: Affine,
+    include_clip_contents: bool,
     out: &mut Vec<(&'a Shape, Affine)>,
 ) {
     if is_dimension(s) || !s.visible {
@@ -1274,14 +1275,16 @@ fn collect_measurable_shapes<'a>(
         ShapeKind::Group { children } => {
             let next = parent * s.transform;
             for c in children {
-                collect_measurable_shapes(c, next, out);
+                collect_measurable_shapes(c, next, include_clip_contents, out);
             }
         }
         ShapeKind::ClipFrame { frame, contents } => {
             let next = parent * s.transform;
-            collect_measurable_shapes(frame, next, out);
-            for c in contents {
-                collect_measurable_shapes(c, next, out);
+            collect_measurable_shapes(frame, next, include_clip_contents, out);
+            if include_clip_contents {
+                for c in contents {
+                    collect_measurable_shapes(c, next, include_clip_contents, out);
+                }
             }
         }
         _ => out.push((s, parent)),
@@ -1293,6 +1296,7 @@ fn anchors_on_with_edge_tol(
     d: &Dimension,
     node_tol: f64,
     edge_tol: f64,
+    include_clip_contents: bool,
 ) -> Vec<Anchor> {
     use tracedraw_core::geometry::ParamCurveNearest;
     let reach = node_tol.max(edge_tol);
@@ -1302,7 +1306,7 @@ fn anchors_on_with_edge_tol(
             continue;
         }
         for s in &layer.shapes {
-            collect_measurable_shapes(s, Affine::IDENTITY, &mut shapes);
+            collect_measurable_shapes(s, Affine::IDENTITY, include_clip_contents, &mut shapes);
         }
     }
     let mut out = Vec::new();
@@ -1508,7 +1512,7 @@ impl App {
     fn anchors_for(&self, d: &Dimension) -> Vec<Anchor> {
         let node_tol = (3.0 / self.view.zoom.max(1e-6) as f64).max(1e-3);
         let edge_tol = self.snap_tolerance().max(node_tol);
-        anchors_on_with_edge_tol(&self.page_layers(), d, node_tol, edge_tol)
+        anchors_on_with_edge_tol(&self.page_layers(), d, node_tol, edge_tol, false)
     }
 
     /// `d` (dimension group `g`'s) with its anchored points on their nodes
@@ -2216,7 +2220,7 @@ impl App {
                 continue;
             }
             for s in &layer.shapes {
-                collect_measurable_shapes(s, Affine::IDENTITY, &mut shapes);
+                collect_measurable_shapes(s, Affine::IDENTITY, false, &mut shapes);
             }
         }
         let mut best: Option<(Point, Point, tracedraw_core::geometry::PathSeg, Point, f64)> = None;
@@ -3361,6 +3365,45 @@ mod tests {
         let (lo, hi) = if a.x < b.x { (a, b) } else { (b, a) };
         assert_eq!((lo, hi), (Point::new(10.0, 10.0), Point::new(50.0, 10.0)));
         assert!(app.segment_ends_at(Point::new(30.0, 20.0)).is_none());
+    }
+
+    #[test]
+    fn dimension_tools_measure_clip_contents_only_while_editing_them() {
+        let mut app = App::headless();
+        app.view.zoom = 1.0;
+        let mut rectangle = |rect| {
+            app.new_shape(ShapeKind::Rect {
+                rect,
+                radius: 0.0,
+                corners: None,
+            })
+            .expect("a rectangle")
+        };
+        let frame = rectangle(Rect::new(40.0, 40.0, 160.0, 140.0));
+        let art = rectangle(Rect::new(70.0, 70.0, 120.0, 110.0));
+        app.place_inside(vec![art], frame);
+
+        let near_art = Point::new(95.0, 71.0);
+        let near_frame = Point::new(95.0, 41.0);
+        let d = Dimension::new(
+            Measure::Linear {
+                a: Point::new(70.0, 70.0),
+                b: Point::new(120.0, 70.0),
+                at: Point::new(95.0, 60.0),
+            },
+            DimensionStyle::default(),
+        );
+        assert!(app.segment_ends_at(near_art).is_none());
+        assert!(app.segment_ends_at(near_frame).is_some());
+        assert!(app.anchors_for(&d).is_empty());
+        assert_eq!(anchors_on(&app.page_layers(), &d, 3.0).len(), 2);
+
+        app.select(vec![frame]);
+        app.edit_clip_frame();
+        assert!(app.segment_ends_at(near_art).is_some());
+        let anchors = app.anchors_for(&d);
+        assert_eq!(anchors.len(), 2);
+        assert!(anchors.iter().all(|a| a.shape == art));
     }
 
     #[test]

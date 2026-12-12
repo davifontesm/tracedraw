@@ -844,8 +844,8 @@ impl App {
                 None => exclude.contains(id),
             };
             let clean_sheet = self.symbol_edit_index().is_some();
-            // The groups, symmetries and clip frames that hold an excluded
-            // object: they give what else they hold. Left whole, the node
+            // The groups and symmetries that hold an excluded object:
+            // they give what else they hold. Left whole, the node
             // dragged of a curve inside one was its own nearest point at
             // every step, so it took no edge and no guideline and the mark
             // always said "node" (#5681).
@@ -2960,6 +2960,76 @@ mod tests {
         app.snap_mark.set(None);
         let q = app.snap_point(Point::new(103.0, 118.0));
         assert_ne!(q, Point::new(100.0, 120.0));
+    }
+
+    #[test]
+    fn drawing_tools_snap_to_clip_contents_only_while_editing_them() {
+        use crate::tools::Tool;
+
+        let mut app = app();
+        app.settings.snap.threshold_px = 3.0;
+        let frame = rect(&mut app, 40.0, 40.0, 160.0, 140.0);
+        let art = rect(&mut app, 70.0, 70.0, 120.0, 110.0);
+        app.place_inside(vec![art], frame);
+
+        let near_art = Point::new(71.0, 71.0);
+        let near_frame = Point::new(41.0, 41.0);
+        for tool in [
+            Tool::Rectangle,
+            Tool::Ellipse,
+            Tool::Bezier,
+            Tool::BSpline,
+            Tool::ParallelDimension,
+        ] {
+            app.tool = tool;
+            // Dimension tools also snap with Snap to Objects off.
+            app.snap.objects = !app.is_dimension_tool();
+            assert_eq!(app.snap_point(near_art), near_art, "{tool:?}");
+            assert!(app.snap_mark.get().is_none(), "{tool:?}");
+            assert_eq!(
+                app.snap_point(near_frame),
+                Point::new(40.0, 40.0),
+                "{tool:?}"
+            );
+            assert_eq!(app.snap_mark.get().map(|m| m.mode), Some(SnapMode::Node));
+
+            app.select(vec![frame]);
+            app.edit_clip_frame();
+            assert_eq!(app.snap_point(near_art), Point::new(70.0, 70.0), "{tool:?}");
+            assert_eq!(app.snap_mark.get().map(|m| m.mode), Some(SnapMode::Node));
+
+            app.finish_clip_frame_edit();
+            app.snap_mark.set(None);
+            assert_eq!(app.snap_point(near_art), near_art, "{tool:?}");
+        }
+    }
+
+    #[test]
+    fn selection_and_guides_snap_to_the_frame_of_a_closed_clip() {
+        let mut app = app();
+        app.settings.snap.threshold_px = 3.0;
+        let frame = rect(&mut app, 40.0, 40.0, 160.0, 140.0);
+        let art = rect(&mut app, 70.0, 70.0, 120.0, 110.0);
+        app.place_inside(vec![art], frame);
+        app.select(vec![frame]);
+        assert!(app.selection_hover_target(Point::new(71.0, 71.0)).is_none());
+        assert_eq!(
+            app.selection_snap_source(Point::new(41.0, 41.0)),
+            Some(Point::new(40.0, 40.0))
+        );
+
+        let moving = rect(&mut app, 180.0, 150.0, 195.0, 165.0);
+        app.select(vec![moving]);
+        let source = Point::new(180.0, 150.0);
+        let bounds = Rect::new(180.0, 150.0, 195.0, 165.0);
+        let delta = Point::new(71.0, 71.0) - source;
+        assert_eq!(app.snap_move_from(Some(source), bounds, delta, None), delta);
+
+        assert_eq!(app.snap_guide_near(71.0, true, 71.0), 71.0);
+        assert_eq!(app.snap_guide_near(41.0, true, 41.0), 40.0);
+        app.select(vec![frame]);
+        app.edit_clip_frame();
+        assert_eq!(app.snap_guide_near(71.0, true, 71.0), 70.0);
     }
 
     /// A box moved inside a frame (a rectangle with a rectangular hole,

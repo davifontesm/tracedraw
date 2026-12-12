@@ -225,11 +225,9 @@ fn geometry_but(
                 geometry_but(c, t, skip, baselines, out);
             }
         }
-        ShapeKind::ClipFrame { frame, contents } => {
+        ShapeKind::ClipFrame { frame, .. } => {
+            // Edit Contents exposes the contents as separate page objects.
             geometry_but(frame, t, skip, baselines, out);
-            for c in contents {
-                geometry_but(c, t, skip, baselines, out);
-            }
         }
         ShapeKind::Text { .. } => {
             for (a, b) in baselines(s, parent) {
