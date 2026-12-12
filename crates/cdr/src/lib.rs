@@ -41,7 +41,8 @@ mod text;
 pub mod wl;
 pub mod write;
 
-use std::io::{self, BufReader, Cursor, Read, Seek};
+use std::borrow::Cow;
+use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 use zip::ZipArchive;
@@ -225,6 +226,39 @@ pub fn open(path: impl AsRef<Path>) -> Result<(tracedraw_core::Document, ParseRe
     open_reader(BufReader::new(file), &title, || Ok(()))
 }
 
+// Optional ZIP members may be missing or unreadable as drawing data.
+// Keep underlying file errors separate so a failed drive read cannot
+// silently turn into a document with a missing stream or metadata.
+struct ArchiveSource<R> {
+    inner: R,
+    error: Option<io::Error>,
+}
+
+fn record_io_error(slot: &mut Option<io::Error>, error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::Interrupted || slot.is_some() {
+        return error;
+    }
+    let reported = io::Error::new(error.kind(), error.to_string());
+    *slot = Some(error);
+    reported
+}
+
+impl<R: Read> Read for ArchiveSource<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner
+            .read(buf)
+            .map_err(|e| record_io_error(&mut self.error, e))
+    }
+}
+
+impl<R: Seek> Seek for ArchiveSource<R> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner
+            .seek(pos)
+            .map_err(|e| record_io_error(&mut self.error, e))
+    }
+}
+
 /// Read a drawing from a seekable source. A CDR ZIP is opened directly on
 /// the source, without buffering the entire compressed archive. `building`
 /// runs after the drawing streams are read, before interpreting the drawing.
@@ -233,22 +267,35 @@ pub fn open_reader<R: Read + Seek>(
     title: &str,
     building: impl FnOnce() -> io::Result<()>,
 ) -> Result<(tracedraw_core::Document, ParseReport)> {
-    let mut signature = [0; 4];
-    let packed = match source.read_exact(&mut signature) {
-        Ok(()) => &signature == b"PK\x03\x04",
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => false,
-        Err(e) => return Err(e.into()),
-    };
-    source.rewind()?;
-    if packed {
-        let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
-        return open_zip_keeping(source, title, free, building)
-            .map(|(doc, report, _)| (doc, report));
-    }
     let mut bytes = Vec::new();
+    source.by_ref().take(4).read_to_end(&mut bytes)?;
+    if bytes == b"PK\x03\x04" {
+        match source.rewind() {
+            Ok(()) => {
+                let mut source = ArchiveSource {
+                    inner: source,
+                    error: None,
+                };
+                let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
+                let read = open_zip_keeping(&mut source, title, free, building);
+                if let Some(error) = source.error {
+                    return Err(error.into());
+                }
+                return read.map(|(doc, report, _)| (doc, report));
+            }
+            // A pipe has already supplied the prefix. Read its remainder
+            // sequentially, as native file opening did before ZIP seeking.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotSeekable | io::ErrorKind::Unsupported
+                ) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
     source.read_to_end(&mut bytes)?;
     building()?;
-    open_bytes(&bytes, title)
+    open_buffer_keeping(bytes.into(), title).map(|(doc, report, _)| (doc, report))
 }
 
 /// Same as [`open`], from memory. CMX exchange files (RIFF form `CMX1`)
@@ -348,18 +395,31 @@ pub fn open_bytes_keeping(
     bytes: &[u8],
     title: &str,
 ) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
-    if cmx::is_cmx(bytes) {
-        return cmx::open_bytes(bytes, title).map(|(d, r)| (d, r, RawTable::default()));
+    open_buffer_keeping(Cow::Borrowed(bytes), title)
+}
+
+fn open_buffer_keeping(
+    bytes: Cow<'_, [u8]>,
+    title: &str,
+) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
+    if cmx::is_cmx(&bytes) {
+        return cmx::open_bytes(&bytes, title).map(|(d, r)| (d, r, RawTable::default()));
     }
-    if wl::is_wl(bytes) {
-        return wl::open_bytes(bytes, title).map(|(d, r)| (d, r, RawTable::default()));
+    if wl::is_wl(&bytes) {
+        return wl::open_bytes(&bytes, title).map(|(d, r)| (d, r, RawTable::default()));
     }
     if bytes.starts_with(b"PK\x03\x04") {
         let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
         return open_zip_keeping(Cursor::new(bytes), title, free, || Ok(()));
     }
-    let container = container::detect(bytes)?;
-    finish_open::<Cursor<&[u8]>>(bytes.to_vec(), Vec::new(), container.version, title, None)
+    let container = container::detect(&bytes)?;
+    finish_open::<Cursor<&[u8]>>(
+        bytes.into_owned(),
+        Vec::new(),
+        container.version,
+        title,
+        None,
+    )
 }
 
 fn open_zip_keeping<R: Read + Seek>(
@@ -537,7 +597,7 @@ fn finish_open<R: Read + Seek>(
 #[cfg(test)]
 mod open_reader_tests {
     use super::*;
-    use std::io::{SeekFrom, Write};
+    use std::io::Write;
 
     fn package() -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -583,6 +643,64 @@ mod open_reader_tests {
     impl Seek for ReadBudget {
         fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
             self.inner.seek(pos)
+        }
+    }
+
+    struct TestSource {
+        bytes: Cursor<Vec<u8>>,
+        fail_read_at: Option<u64>,
+        seekable: bool,
+    }
+
+    impl Read for TestSource {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if Some(self.bytes.position()) == self.fail_read_at {
+                return Err(io::Error::other("source read failed"));
+            }
+            self.bytes.read(buf)
+        }
+    }
+
+    impl Seek for TestSource {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            if !self.seekable {
+                return Err(io::ErrorKind::NotSeekable.into());
+            }
+            self.bytes.seek(pos)
+        }
+    }
+
+    #[test]
+    fn optional_members_do_not_hide_file_read_errors() {
+        let bytes = package();
+        for payload in [
+            &b"a data stream"[..],
+            &b"<dc:creator>Fixture</dc:creator>"[..],
+        ] {
+            let offset = bytes
+                .windows(payload.len())
+                .position(|b| b == payload)
+                .unwrap();
+            let source = TestSource {
+                bytes: Cursor::new(bytes.clone()),
+                fail_read_at: Some(offset as u64),
+                seekable: true,
+            };
+            assert!(matches!(open_reader(source, "disk error", || Ok(())),
+                Err(Error::Io(e)) if e.to_string() == "source read failed"));
+        }
+    }
+
+    #[test]
+    fn a_sequential_source_keeps_the_prefix_for_riff_and_zip_drawings() {
+        for bytes in [package(), b"RIFF\x04\0\0\0CDRN".to_vec()] {
+            let source = TestSource {
+                bytes: Cursor::new(bytes),
+                fail_read_at: None,
+                seekable: false,
+            };
+            let (_, report) = open_reader(source, "pipe", || Ok(())).expect("sequential open");
+            assert_eq!(report.version, Some(Version(22)));
         }
     }
 

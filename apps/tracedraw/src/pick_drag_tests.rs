@@ -28260,6 +28260,25 @@ fn an_imported_picture_waits_with_a_tag_and_comes_in_on_the_click() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// File > Import reads a packaged CDR into an existing drawing. One
+/// undo removes the imported objects and keeps the original rectangle.
+#[test]
+fn importing_a_packaged_cdr_preserves_the_destination_on_undo() {
+    let (_, mut app, original) = setup();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/cdr/tests/fixtures/gaussian-blur.cdr");
+    let before = shape_count(&app);
+    let bounds_before = bounds(&app, original);
+    app.settings.formats.import_with_cursor = false;
+    app.import_picked(&path);
+    assert_eq!(shape_count(&app), before + 2, "{}", app.status);
+    assert_eq!(app.selection.len(), 2);
+    assert!(!app.selection.contains(&original));
+    app.undo();
+    assert_eq!(shape_count(&app), before);
+    assert_eq!(bounds(&app, original), bounds_before);
+}
+
 /// A drag gives the box the import is fitted in, its proportions kept;
 /// Enter centres it on the page, Space puts it where the file has it
 /// (#4532); Esc and a right click call it off.

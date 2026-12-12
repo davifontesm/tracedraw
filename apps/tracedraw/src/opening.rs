@@ -208,10 +208,12 @@ pub fn window(app: &mut crate::app::App, ctx: &egui::Context) {
                 ui.add(egui::ProgressBar::new(1.0).animate(true));
             } else {
                 let mb = |b: u64| format!("{:.0}", b as f64 / (1024.0 * 1024.0));
+                // Seeking may read the same ZIP header more than once.
+                let done = job.done_bytes.load(Ordering::Relaxed).min(job.size);
                 ui.label(trf(
                     "opening.reading",
                     &[
-                        ("done", &mb(job.done_bytes.load(Ordering::Relaxed))),
+                        ("done", &mb(done)),
                         ("size", &mb(job.size)),
                     ],
                 ));
