@@ -474,6 +474,35 @@ pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
     std::fs::read(path)
 }
 
+/// Open a CDR from the native file, or from the bytes supplied by a
+/// browser upload or an Android document provider.
+pub(crate) fn open_cdr(
+    path: &Path,
+    anyway: bool,
+) -> tracedraw_cdr::Result<(tracedraw_core::Document, tracedraw_cdr::ParseReport)> {
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    {
+        if anyway {
+            tracedraw_cdr::open_damaged(path)
+        } else {
+            tracedraw_cdr::open(path)
+        }
+    }
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    {
+        let bytes = read(path)?;
+        let title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Untitled");
+        if anyway {
+            tracedraw_cdr::open_bytes_damaged(&bytes, title)
+        } else {
+            tracedraw_cdr::open_bytes(&bytes, title)
+        }
+    }
+}
+
 /// The first `n` bytes of a file (fewer when it is shorter; empty when
 /// it cannot be read), to tell what it holds without reading it all.
 pub fn head(path: impl AsRef<Path>, n: usize) -> Vec<u8> {

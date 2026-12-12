@@ -17,6 +17,11 @@ up), as the RIFF form type encodes them (`CDR7` to `CDR9`, then `CDRA` =
 
 ## Containers
 
+When opening a ZIP package from disk, the native reader seeks directly in
+the file and reuses one ZIP directory for the drawing streams and metadata.
+It checks the combined declared size of the drawing streams against known
+available RAM before inflating them into memory.
+
 | Item | Status | Note |
 |---|---|---|
 | `RIFF <size> CDR<v>`; `v` is a version char: `1`..`9` = 1..9, `A` = 10 ... `H` = 17, `J` = 18 ... `N` = 22, `O` = 23, `P` = 24, `Q` = 24 (a later update), `R` = 25, `S` = 25 (update), `T` = 26, `U` = 27; `I` is not used | confirmed (public spec for `I`; a public tutorial file: form type `CDRR` with `vrsn` 2500; one drawing a user saved in versions 23, 24.0, 24.3, 25.1, 26 and 27, 2026-10-18: `CDRO`, `CDRP`, `CDRQ`, `CDRS`, `CDRT`, `CDRU` with `vrsn` and `CoreVersion` 2300, 2400, 2430, 2510, 2600, 2700) | We used to map `J` to 19, `R` to 26, and to think `O` unused. |

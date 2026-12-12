@@ -13308,18 +13308,7 @@ impl App {
         (String, Option<String>),
     > {
         tracedraw_cdr::set_open_ram(Self::free_ram());
-        let bytes = crate::files::read(path).map_err(|e| (e.to_string(), None))?;
-        let title = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("Untitled")
-            .to_string();
-        let read = if anyway {
-            tracedraw_cdr::open_bytes_damaged(&bytes, &title)
-        } else {
-            tracedraw_cdr::open_bytes(&bytes, &title)
-        };
-        let (mut doc, report) = read.map_err(|e| {
+        let (mut doc, report) = crate::files::open_cdr(path, anyway).map_err(|e| {
             let why = match &e {
                 tracedraw_cdr::Error::Damaged(why) => Some(why.clone()),
                 _ => None,

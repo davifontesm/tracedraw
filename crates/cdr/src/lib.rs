@@ -41,8 +41,10 @@ mod text;
 pub mod wl;
 pub mod write;
 
+use std::io::{self, BufReader, Cursor, Read, Seek};
 use std::path::Path;
 use std::sync::Arc;
+use zip::ZipArchive;
 
 pub use container::{Container, Version};
 pub use parse::{parse_document, parse_document_with, ParseReport};
@@ -213,14 +215,40 @@ pub(crate) fn nib_in_object(s: &mut tracedraw_core::Stroke, t: tracedraw_core::A
 
 /// Read a `.cdr` file into a document. The report lists what was skipped.
 pub fn open(path: impl AsRef<Path>) -> Result<(tracedraw_core::Document, ParseReport)> {
-    let bytes = std::fs::read(path.as_ref())?;
     let title = path
         .as_ref()
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Untitled")
         .to_string();
-    open_bytes(&bytes, &title)
+    let file = std::fs::File::open(path.as_ref())?;
+    open_reader(BufReader::new(file), &title, || Ok(()))
+}
+
+/// Read a drawing from a seekable source. A CDR ZIP is opened directly on
+/// the source, without buffering the entire compressed archive. `building`
+/// runs after the drawing streams are read, before interpreting the drawing.
+pub fn open_reader<R: Read + Seek>(
+    mut source: R,
+    title: &str,
+    building: impl FnOnce() -> io::Result<()>,
+) -> Result<(tracedraw_core::Document, ParseReport)> {
+    let mut signature = [0; 4];
+    let packed = match source.read_exact(&mut signature) {
+        Ok(()) => &signature == b"PK\x03\x04",
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => false,
+        Err(e) => return Err(e.into()),
+    };
+    source.rewind()?;
+    if packed {
+        let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
+        return open_zip_keeping(source, title, free, building)
+            .map(|(doc, report, _)| (doc, report));
+    }
+    let mut bytes = Vec::new();
+    source.read_to_end(&mut bytes)?;
+    building()?;
+    open_bytes(&bytes, title)
 }
 
 /// Same as [`open`], from memory. CMX exchange files (RIFF form `CMX1`)
@@ -270,7 +298,18 @@ pub fn open_bytes_damaged(
     bytes: &[u8],
     title: &str,
 ) -> Result<(tracedraw_core::Document, ParseReport)> {
-    let (read, damaged) = container::accept_damaged(|| open_bytes(bytes, title));
+    open_accepting_damage(|| open_bytes(bytes, title))
+}
+
+/// [`open`] for a file the user asks to read despite damaged streams.
+pub fn open_damaged(path: impl AsRef<Path>) -> Result<(tracedraw_core::Document, ParseReport)> {
+    open_accepting_damage(|| open(path))
+}
+
+fn open_accepting_damage(
+    read: impl FnOnce() -> Result<(tracedraw_core::Document, ParseReport)>,
+) -> Result<(tracedraw_core::Document, ParseReport)> {
+    let (read, damaged) = container::accept_damaged(read);
     let (doc, mut report) = read?;
     for d in damaged {
         report
@@ -315,53 +354,85 @@ pub fn open_bytes_keeping(
     if wl::is_wl(bytes) {
         return wl::open_bytes(bytes, title).map(|(d, r)| (d, r, RawTable::default()));
     }
+    if bytes.starts_with(b"PK\x03\x04") {
+        let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
+        return open_zip_keeping(Cursor::new(bytes), title, free, || Ok(()));
+    }
     let container = container::detect(bytes)?;
+    finish_open::<Cursor<&[u8]>>(bytes.to_vec(), Vec::new(), container.version, title, None)
+}
+
+fn open_zip_keeping<R: Read + Seek>(
+    source: R,
+    title: &str,
+    free: u64,
+    building: impl FnOnce() -> io::Result<()>,
+) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
+    let mut archive = ZipArchive::new(source)?;
+    let package = container::detect_zip(&mut archive)?;
+    let container::ContainerKind::Zip {
+        riff_member,
+        data_files,
+    } = package.kind
+    else {
+        return Err(Error::NotCdr);
+    };
     // Gigabytes of picture streams with less memory free stop here, with
     // why, rather than run the machine out of memory (#5865).
-    container::room_for_streams(
-        bytes,
-        &container,
-        parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed),
-    )?;
-    let riff = Arc::new(container::riff_stream(bytes, &container)?);
-    let externals = container::external_streams(bytes, &container);
-    let root = riff::parse_with_externals(&riff, externals, container.version.0)?;
-    let cmyk_profile = container::cmyk_profile(bytes, &container);
+    if free != 0 {
+        let need = container::zip_inflated_size(&mut archive, &riff_member, &data_files);
+        container::check_stream_size(need, free)?;
+    }
+    let riff = container::zip_riff_stream(&mut archive, &riff_member)?;
+    let externals = container::zip_external_streams(&mut archive, &data_files);
+    building()?;
+    finish_open(riff, externals, package.version, title, Some(&mut archive))
+}
+
+fn finish_open<R: Read + Seek>(
+    riff: Vec<u8>,
+    externals: Vec<Vec<u8>>,
+    version: Version,
+    title: &str,
+    mut archive: Option<&mut ZipArchive<R>>,
+) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
+    let riff = Arc::new(riff);
+    let root = riff::parse_with_externals(&riff, externals, version.0)?;
+    let cmyk_profile = archive.as_deref_mut().and_then(container::zip_cmyk_profile);
+    let mut member = |name, limit| {
+        archive
+            .as_deref_mut()
+            .and_then(|zip| container::zip_own_member(zip, name, limit))
+    };
     // Blends TraceDraw saved as groups open live again (#986).
-    let kept = container::own_member(
-        bytes,
-        &container,
-        kept_blends::MEMBER,
-        kept_blends::MAX_MEMBER,
-    )
-    .map(|b| kept_blends::decode(&b))
-    .unwrap_or_default();
+    let kept = member(kept_blends::MEMBER, kept_blends::MAX_MEMBER)
+        .map(|b| kept_blends::decode(&b))
+        .unwrap_or_default();
     // Objects TraceDraw saved as what their effects and shadows draw open
     // live again too (#1031).
-    let kept_effects = container::own_member(
-        bytes,
-        &container,
-        kept_effects::MEMBER,
-        kept_effects::MAX_MEMBER,
-    )
-    .map(|b| kept_effects::decode(&b))
-    .unwrap_or_default();
+    let kept_effects = member(kept_effects::MEMBER, kept_effects::MAX_MEMBER)
+        .map(|b| kept_effects::decode(&b))
+        .unwrap_or_default();
     // Object data, a clone's link to its master among it (#2879).
-    let kept_data =
-        container::own_member(bytes, &container, kept_data::MEMBER, kept_data::MAX_MEMBER)
-            .map(|b| kept_data::decode(&b))
-            .unwrap_or_default();
+    let kept_data = member(kept_data::MEMBER, kept_data::MAX_MEMBER)
+        .map(|b| kept_data::decode(&b))
+        .unwrap_or_default();
     let mut doc_report = parse::parse_document_kept_data(
         &root,
         &riff,
-        container.version,
+        version,
         cmyk_profile.as_ref().map(|p| p.data.as_slice()),
         (&kept, &kept_effects),
         &kept_data,
-        container::previews_show_spreads(bytes, &container),
+        archive
+            .as_deref_mut()
+            .is_some_and(container::zip_previews_show_spreads),
     );
     doc_report.0.title = title.to_string();
-    doc_report.0.palette = container::document_palette(bytes, &container)
+    doc_report.0.palette = archive
+        .as_deref_mut()
+        .map(container::zip_document_palette)
+        .unwrap_or_default()
         .into_iter()
         .map(|(_, c)| c)
         .collect();
@@ -392,10 +463,13 @@ pub fn open_bytes_keeping(
             });
             spot::Preview::from_disp(root.data(&riff, &found?))
         };
-        let preview = if container.version.0 < 4 {
+        let preview = if version.0 < 4 {
             thumbnail()
         } else {
-            container::page_preview(bytes, &container).or_else(disp)
+            archive
+                .as_deref_mut()
+                .and_then(container::zip_page_preview)
+                .or_else(disp)
         };
         if let Some(preview) = preview {
             let n = spot::colours_from_preview(&mut doc_report.0, &preview);
@@ -409,25 +483,30 @@ pub fn open_bytes_keeping(
     // The palette, inks and styles TraceDraw keeps in a member of its
     // own, where the file gives none (after the spot inks the file
     // names take their look from its preview).
-    if let Some(k) = container::own_member(
-        bytes,
-        &container,
-        kept_document::MEMBER,
-        kept_document::MAX_MEMBER,
-    )
-    .and_then(|b| kept_document::decode(&b))
+    if let Some(k) = archive
+        .as_deref_mut()
+        .and_then(|zip| {
+            container::zip_own_member(zip, kept_document::MEMBER, kept_document::MAX_MEMBER)
+        })
+        .and_then(|b| kept_document::decode(&b))
     {
         kept_document::restore(&mut doc_report.0, k);
     }
-    let (fonts, notes) = container::embedded_fonts(bytes, &container);
+    let (fonts, notes) = archive
+        .as_deref_mut()
+        .map(container::zip_embedded_fonts)
+        .unwrap_or_default();
     doc_report.0.fonts = fonts;
     doc_report.0.cmyk_profile = cmyk_profile;
     // An RGB document stays one (#3425).
-    if let Some(mode) = container::primary_color_mode(bytes, &container) {
+    if let Some(mode) = archive
+        .as_deref_mut()
+        .and_then(container::zip_primary_color_mode)
+    {
         doc_report.0.metadata.primary_color_mode = mode;
     }
     // Author, subject, keywords, copyright, notes and rating (#3411).
-    if let Some(info) = container::document_info(bytes, &container) {
+    if let Some(info) = archive.and_then(container::zip_document_info) {
         let md = &mut doc_report.0.metadata;
         for (field, value) in [
             (&mut md.author, info.author),
@@ -449,10 +528,100 @@ pub fn open_bytes_keeping(
     }
     // What the reader left, by object: the records a later save can put
     // back. The version the report settled on reads the argument tables.
-    let version = doc_report.1.version.unwrap_or(container.version).0;
+    let version = doc_report.1.version.unwrap_or(version).0;
     let kept = raw::collect(&root, riff, version, &parse::known());
     doc_report.1.unknown = kept.summary();
     Ok((doc_report.0, doc_report.1, kept))
+}
+
+#[cfg(test)]
+mod open_reader_tests {
+    use super::*;
+    use std::io::{SeekFrom, Write};
+
+    fn package() -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, bytes) in [
+            ("content/riffData.cdr", &b"RIFF\x04\0\0\0CDRN"[..]),
+            ("color/color.xml", &b"<ColorModel>Rgb</ColorModel>"[..]),
+            (
+                "META-INF/metadata.xml",
+                &b"<dc:creator>Fixture</dc:creator>"[..],
+            ),
+            ("content/dataFileList.dat", &b"Used.dat\n"[..]),
+            ("content/data/Used.dat", &b"a data stream"[..]),
+        ] {
+            writer.start_file(name, options).expect("member");
+            writer.write_all(bytes).expect("member bytes");
+        }
+        writer
+            .start_file("unreferenced.dat", options)
+            .expect("member");
+        writer.write_all(&vec![0; 2 << 20]).expect("unused data");
+        writer.finish().expect("package").into_inner()
+    }
+
+    struct ReadBudget {
+        inner: Cursor<Vec<u8>>,
+        left: usize,
+    }
+
+    impl Read for ReadBudget {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let max = self.left.min(buf.len());
+            if max == 0 && !buf.is_empty() {
+                return Err(io::Error::other("read budget exceeded"));
+            }
+            let count = self.inner.read(&mut buf[..max])?;
+            self.left -= count;
+            Ok(count)
+        }
+    }
+
+    impl Seek for ReadBudget {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    #[test]
+    fn a_seekable_cdr_reads_metadata_without_reading_the_whole_archive() {
+        let mut building = false;
+        let source = ReadBudget {
+            inner: Cursor::new(package()),
+            left: 256 << 10,
+        };
+        let (doc, report) = open_reader(source, "seekable", || {
+            building = true;
+            Ok(())
+        })
+        .expect("open on a reader with less reading budget than the package size");
+        assert!(building);
+        assert_eq!(doc.title, "seekable");
+        assert_eq!(doc.metadata.author, "Fixture");
+        assert_eq!(
+            doc.metadata.primary_color_mode,
+            tracedraw_core::document::PrimaryColorMode::Rgb
+        );
+        assert_eq!(report.version, Some(Version(22)));
+    }
+
+    #[test]
+    fn a_seekable_cdr_checks_the_total_before_building_the_document() {
+        let source = Cursor::new(package());
+        let mut building = false;
+        let result = open_zip_keeping(source, "over budget", 16, || {
+            building = true;
+            Ok(())
+        });
+        assert!(matches!(
+            result,
+            Err(Error::NeedsMemory { need: 25, free: 16 })
+        ));
+        assert!(!building);
+    }
 }
 
 #[cfg(test)]
