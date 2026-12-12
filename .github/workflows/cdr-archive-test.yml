@@ -36,6 +36,47 @@ jobs:
         run: cargo test --locked --workspace --exclude tracedraw
       - name: Workspace library and tool lint
         run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+      - name: Compare warm and discarded CDR scratch pages
+        run: |
+          python3 - <<'PY'
+          import mmap
+          import os
+          import random
+          import statistics
+          import time
+
+          size = 256 << 20
+          block = random.Random(2026).randbytes(1 << 20)
+          results = {False: [], True: []}
+          def read_bytes():
+              with open("/proc/self/io") as counters:
+                  return int(next(line.split()[1] for line in counters if line.startswith("read_bytes:")))
+
+          for order in [(True, False), (False, True), (True, False)]:
+              for discard in order:
+                  fd = os.open(os.environ["RUNNER_TEMP"], os.O_TMPFILE | os.O_EXCL | os.O_RDWR, 0o600)
+                  with os.fdopen(fd, "wb", buffering=0) as stream:
+                      for _ in range(size // len(block)):
+                          assert stream.write(block) == len(block)
+                      os.fdatasync(fd)
+                      if discard:
+                          os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                      before = read_bytes()
+                      start = time.perf_counter()
+                      with mmap.mmap(fd, size, access=mmap.ACCESS_READ) as view:
+                          view.madvise(mmap.MADV_SEQUENTIAL)
+                          total = sum(view[i] for i in range(0, size, mmap.PAGESIZE))
+                      assert total == sum(block[::mmap.PAGESIZE]) * (size // len(block))
+                      results[discard].append((time.perf_counter() - start, read_bytes() - before))
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for discard, samples in results.items():
+                  label = "Discarded" if discard else "Kept"
+                  seconds, read = [statistics.median(col) for col in zip(*samples)]
+                  line = f"{label} scratch pages: {seconds:.3f} s, {read / 2**20:.1f} MiB read from storage"
+                  print(line)
+                  print(line, file=summary)
+          PY
 
   editor-tests:
     if: github.repository == 'davifontesm/tracedraw'
