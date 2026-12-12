@@ -1,0 +1,81 @@
+name: CDR archive reader test
+
+on:
+  push:
+    branches:
+      - test/cdr-archive-reader
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cdr-archive-reader-test
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 2
+
+jobs:
+  reader-tests:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - name: Reader tests
+        run: cargo test --locked -p tracedraw-cdr-format -p tracedraw-cdr
+      - name: Reader lint check
+        run: cargo clippy --locked -p tracedraw-cdr-format -p tracedraw-cdr -- -D warnings
+      - name: Linux libraries for the editor tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Desktop opening tests
+        run: cargo test --locked -p tracedraw --lib opening::tests
+
+  linux-x86-64:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - name: Linux build and window libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb openbox x11-utils libgl1-mesa-dri libxkbcommon-x11-0
+      - name: Build the editor and command-line reader
+        run: cargo build --locked --release -p tracedraw -p tracedraw-cli
+      - name: Open a synthetic CDR with the release binary
+        run: |
+          python3 - "$RUNNER_TEMP/reader-sample.cdr" <<'PY'
+          import sys
+          from zipfile import ZIP_STORED, ZipFile
+
+          with ZipFile(sys.argv[1], "w", ZIP_STORED) as archive:
+              archive.writestr("content/riffData.cdr", b"RIFF\x04\0\0\0CDRN")
+              archive.writestr("color/color.xml", "<ColorModel>Rgb</ColorModel>")
+              archive.writestr("unreferenced.dat", bytes(2 << 20))
+          PY
+          target/release/tracedraw-cli info "$RUNNER_TEMP/reader-sample.cdr"
+      - name: Check the editor window
+        run: scripts/visual/window_check.sh target/release/tracedraw
+      - name: Package the standalone test build
+        run: |
+          package="$RUNNER_TEMP/TraceDraw-CDR-test"
+          mkdir -p "$package"
+          install -m755 target/release/tracedraw target/release/tracedraw-cli "$package/"
+          cp LICENSE-MIT LICENSE-APACHE "$package/"
+          git rev-parse HEAD > "$package/COMMIT"
+          (cd "$package" && sha256sum tracedraw tracedraw-cli > SHA256SUMS)
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/tracedraw-cdr-test-linux-x86_64.tar.gz" TraceDraw-CDR-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-cdr-test-linux-x86_64
+          path: ${{ runner.temp }}/tracedraw-cdr-test-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
