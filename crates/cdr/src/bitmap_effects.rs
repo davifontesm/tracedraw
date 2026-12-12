@@ -27,6 +27,10 @@ pub(crate) fn apply(style: &str, version: u16, shape: &mut Shape, report: &mut P
         report.warn_bitmap_effect("bitmap effect stack is not an object; effects not read");
         return;
     };
+    // Some files give objects an empty stack even without any effects.
+    if stack.is_empty() {
+        return;
+    }
     if version != 27 || matches!(shape.kind, ShapeKind::Bitmap { .. }) {
         report.warn_bitmap_effect(
             "bitmap effect layout is unverified for this version or bitmap; effects not read",
@@ -156,6 +160,14 @@ mod tests {
             assert!(shape.raster_fx.is_some());
             assert!(report.warnings.is_empty());
         }
+    }
+
+    #[test]
+    fn an_empty_stack_does_not_report_any_omitted_effects() {
+        let (shape, report) = read(serde_json::json!({}), 22);
+        assert!(shape.raster_fx.is_none());
+        assert!(report.warnings.is_empty());
+        assert!(!report.bitmap_effects_omitted);
     }
 
     #[test]
