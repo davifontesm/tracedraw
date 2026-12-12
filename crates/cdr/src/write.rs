@@ -6608,6 +6608,9 @@ impl<'a> Writer<'a> {
         if s.locked {
             flags[0] |= crate::parse::OBJECT_LOCKED;
         }
+        if !s.visible && v.0 >= 21 {
+            flags[1] |= crate::parse::OBJECT_HIDDEN;
+        }
         if container.is_some() {
             flags[2] |= CLIP_CONTAINER_FLAG;
         }
@@ -6621,7 +6624,20 @@ impl<'a> Writer<'a> {
                 flags[3] = 9;
             }
         }
-        body.extend(self.head(flags, page_box, outline, centre));
+        // Hidden v22 bitmaps carry a tiny box at the page centre. Their
+        // real coordinates and matrix still place them when shown again.
+        let recorded_box = if !s.visible && v.0 == 22 && kind == OBJ_BITMAP {
+            let edge = 2.0 / UNITS_PER_MM;
+            Rect::new(
+                centre.x - edge,
+                centre.y - edge,
+                centre.x + edge,
+                centre.y + edge,
+            )
+        } else {
+            page_box
+        };
+        body.extend(self.head(flags, recorded_box, outline, centre));
         let recenter = Affine::translate(-centre.to_vec2());
         let mut trfl = vec![chunk(b"trfd", trfd(v, recenter * transform))];
         // A text's envelope written as the files' own (#2432): after the
@@ -6656,7 +6672,7 @@ impl<'a> Writer<'a> {
         }
         Placed {
             nodes: vec![list(b"obj ", body)],
-            bounds: Some(page_box),
+            bounds: Some(recorded_box),
         }
     }
 

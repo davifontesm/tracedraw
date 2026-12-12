@@ -256,6 +256,8 @@ const ARG_WRAP_STYLE: u32 = 13001;
 const ARG_WRAP_OFFSET: u32 = 13000;
 /// Byte 0 of an object's `flgs`: the object is locked (#2347).
 pub(crate) const OBJECT_LOCKED: u8 = 0x10;
+/// Bit 0 of byte 1 in an object or group state marks it hidden.
+pub(crate) const OBJECT_HIDDEN: u8 = 0x01;
 
 /// Family and size used when neither the run nor its style names one.
 const DEFAULT_FAMILY: &str = "Arial";
@@ -1644,7 +1646,7 @@ impl<'a> Ctx<'a> {
     /// groups use record type 0x10 and keep their children's own state.
     fn shape_hidden(&self, oc: &Chunk) -> bool {
         self.v >= 16
-            && matches!(self.flags(oc), Some(f) if (f[3] & 0xf8 == 0x08 || f[3] == 0x10) && f[1] & 1 != 0)
+            && matches!(self.flags(oc), Some(f) if (f[3] & 0xf8 == 0x08 || f[3] == 0x10) && f[1] & OBJECT_HIDDEN != 0)
     }
 
     fn page_is_master(&self, pc: &Chunk) -> bool {

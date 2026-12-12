@@ -11633,6 +11633,52 @@ fn transparency_merge_modes_are_written_from_16() {
 }
 
 #[test]
+fn a_hidden_v22_bitmap_keeps_its_transform_without_enlarging_the_bounds() {
+    let mut doc = doc_with(Vec::new());
+    let id = doc.ids_mut().shape();
+    let mut picture = Shape::new(
+        id,
+        ShapeKind::Bitmap {
+            rect: Rect::new(0.0, 0.0, 20.0, 20.0),
+            width_px: 2,
+            height_px: 2,
+            png: tracedraw_core::bitmap_warp::encode_rgba(2, 2, &[255; 16])
+                .unwrap()
+                .into(),
+            fx: None,
+        },
+    );
+    picture.visible = false;
+    picture.transform = Affine::translate((-600.0, 40.0));
+    doc.pages[0].layers[0].shapes.push(picture);
+    let file = without_own_members(&document_to_cdr_version(&doc, 22));
+    let (_, tree, riff) = chunk_ids(&file);
+    let mut object = None;
+    tree.root.walk(&mut |c, _| {
+        if c.is(b"obj ") {
+            object = Some(c);
+        }
+    });
+    let object = object.expect("hidden bitmap");
+    let flags = tree.data(&riff, object.find(b"flgs").unwrap());
+    assert_eq!(flags, &[0, 3, 0, 8]);
+    let bbox = tree.data(&riff, object.find(b"bbox").unwrap());
+    let expected: Vec<_> = [-2i32, 2, 2, -2]
+        .into_iter()
+        .flat_map(i32::to_le_bytes)
+        .collect();
+    assert_eq!(bbox, expected);
+    let (read, _) = crate::open_bytes(&file, "back").unwrap();
+    let mut restored = read.pages[0].layers[0].shapes[0].clone();
+    assert!(!restored.visible);
+    restored.visible = true;
+    assert!((restored.bounds().x0 + 600.0).abs() < 0.01);
+    assert!((restored.bounds().y0 - 40.0).abs() < 0.01);
+    let findings = crate::check::check_bytes(&file).unwrap();
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
 fn a_clear_curve_uses_the_version_22_uniform_lens() {
     let mut doc = doc_with(Vec::new());
     let id = doc.ids_mut().shape();
@@ -11806,7 +11852,7 @@ fn dashed_outline_is_in_the_style_string() {
     st.dash = vec![3.0, 1.0];
     st.cap = LineCap::Butt;
     st.join = LineJoin::Miter;
-    let json = object_style_json(&Fill::None, Some(&st), 1.0, None, false, 0);
+    let json = object_style_json(&Fill::None, Some(&st), 1.0, None, false, 0, false);
     assert!(json.contains(r#""dashDotSpec":"2,3,1""#), "{json}");
     // #5944: every member the program's own files give an outlined
     // object, in their order, with `type` 0; with the dashes, ends and
@@ -11839,7 +11885,7 @@ fn dashed_outline_is_in_the_style_string() {
     st.dash.clear();
     st.cap = LineCap::Round;
     st.join = LineJoin::Bevel;
-    let json = object_style_json(&Fill::None, Some(&st), 1.0, None, false, 0);
+    let json = object_style_json(&Fill::None, Some(&st), 1.0, None, false, 0, false);
     assert!(json.contains(r#""dashDotSpec":"0""#), "{json}");
     assert!(json.contains(r#""endCaps":"1""#), "{json}");
     assert!(json.contains(r#""joinType":"2""#), "{json}");
