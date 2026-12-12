@@ -11632,6 +11632,53 @@ fn transparency_merge_modes_are_written_from_16() {
     }
 }
 
+#[test]
+fn a_clear_curve_uses_the_version_22_uniform_lens() {
+    let mut doc = doc_with(Vec::new());
+    let id = doc.ids_mut().shape();
+    let mut curve = Shape::new(
+        id,
+        ShapeKind::Path {
+            path: Rect::new(10.0, 10.0, 40.0, 40.0).to_path(0.01),
+            closed: true,
+        },
+    );
+    curve.fill = Fill::Solid(Color::Gray { v: 0.0 });
+    curve.opacity = 0.0;
+    doc.pages[0].layers[0].shapes.push(curve);
+    let file = without_own_members(&document_to_cdr_version(&doc, 22));
+    let (_, tree, riff) = chunk_ids(&file);
+    let mut object = None;
+    tree.root.walk(&mut |c, _| {
+        if c.is(b"obj ") {
+            object = Some(c);
+        }
+    });
+    let object = object.expect("transparent curve");
+    let flags = tree.data(&riff, object.find(b"flgs").unwrap());
+    assert_eq!(flags, &[0, 2, 8, 8]);
+    let lgob = object.find(b"lgob").unwrap();
+    assert!(lgob.find(b"ttil").is_some());
+    let args = loda_args(tree.data(&riff, lgob.find(b"loda").unwrap()));
+    let arg = |tag| args.iter().find(|(id, _)| *id == tag).unwrap().1.as_slice();
+    let record = arg(ARG_OPACITY);
+    assert_eq!(record.len(), 125);
+    assert_eq!(record[8], 5);
+    assert_eq!(&record[13..69], &[0; 56]);
+    assert_eq!(&record[69..77], &100f64.to_le_bytes());
+    assert_eq!(&record[77..85], &100f64.to_le_bytes());
+    assert_eq!(&record[85..113], &[0; 28]);
+    assert_ne!(&record[113..117], arg(ARG_FILL));
+    let style: serde_json::Value = serde_json::from_slice(&arg(ARG_STYLE_STRING)[8..]).unwrap();
+    let mask = &style["transparency"];
+    assert_eq!(mask["appliesTo"], "0");
+    assert_eq!(mask["startTransparency"], "1");
+    assert_eq!(mask["endTransparency"], "1");
+    assert_eq!(mask["uniformTransparency"], "1");
+    let (read, _) = crate::open_bytes(&file, "back").unwrap();
+    assert_eq!(read.pages[0].layers[0].shapes[0].opacity, 0.0);
+}
+
 /// #5873: in versions 13 to 15 the graded transparency record's box is
 /// in the object's own space, as its two points: it was the page box, so
 /// on an object scaled down the points of a linear run fell outside it,
