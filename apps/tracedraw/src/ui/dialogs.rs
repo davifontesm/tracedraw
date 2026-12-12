@@ -1746,6 +1746,10 @@ pub enum Dialog {
         version: u16,
     },
     ConfirmClose,
+    /// The original CDR contains details this drawing could not keep.
+    ConfirmCdrOverwrite {
+        path: std::path::PathBuf,
+    },
     /// A drawing could not be read, including from the Welcome Screen.
     OpenDrawingError(String),
     /// A `.cdr` file refused as damaged (#4332): said plainly, with an
@@ -3490,6 +3494,22 @@ pub fn show(app: &mut App, ctx: &Context) {
         }
         Dialog::DocumentProperties(st) => {
             crate::ui::doc_properties::dialog(app, ctx, st, &mut close)
+        }
+        Dialog::ConfirmCdrOverwrite { path } => {
+            let (replace, cancel) = (tr("dialog.replace"), tr("dialog.cancel"));
+            match crate::ui::chrome::message_box(
+                ctx,
+                crate::ui::chrome::MessageIcon::Question,
+                &tr("dialog.replace_incomplete_cdr"),
+                &[&replace, &cancel],
+            ) {
+                Some(0) => {
+                    app.save_to_confirmed(path.clone(), false);
+                    close = true;
+                }
+                Some(_) => close = true,
+                None => {}
+            }
         }
         Dialog::OpenDrawingError(message) => {
             if crate::ui::chrome::message_box(
@@ -11464,6 +11484,9 @@ pub(crate) mod tests {
             Dialog::OldCdrVersion { version: 9 },
             Dialog::OpenDrawingError("Could not open a drawing".into()),
             Dialog::ConfirmClose,
+            Dialog::ConfirmCdrOverwrite {
+                path: "/nowhere/art.cdr".into(),
+            },
             Dialog::DamagedFile {
                 path: "/nowhere/art.cdr".into(),
                 reason: "content/riffData.cdr: Invalid checksum".into(),

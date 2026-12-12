@@ -761,6 +761,7 @@ dialog.rename_page = "Alinomi paĝon" # mt
 dialog.rendering_intent = "Bildiga intenco" # mt
 dialog.replace = "Anstataŭigi" # mt
 dialog.replace_all = "Anstataŭigi ĉion" # mt
+dialog.replace_incomplete_cdr = "Ĉi tiu desegno malfermiĝis kun reduktitaj aŭ mankantaj detaloj. Anstataŭigi la originalan CDR-dosieron perdos tiujn detalojn. Uzu Konservi kiel kun alia nomo por konservi la originalon."
 dialog.replace_question = "{name} jam ekzistas. Ĉu anstataŭigi?" # mt
 dialog.replace_with = "Anstataŭigi per:" # mt
 dialog.resample = "Resampli" # mt

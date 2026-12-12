@@ -38,6 +38,10 @@ pub struct ParseReport {
     pub layers: usize,
     pub shapes: usize,
     pub skipped_objects: usize,
+    /// Per-axis scale applied when the full bitmap set could not fit.
+    pub bitmap_scale: Option<f64>,
+    /// Whether a bitmap effect could not be represented in the drawing.
+    pub bitmap_effects_omitted: bool,
     pub warnings: Vec<String>,
     /// The chunk tags and `loda` argument types the reader left
     /// uninterpreted, with their counts (RIFF files only; see
@@ -50,6 +54,11 @@ pub struct ParseReport {
 }
 
 impl ParseReport {
+    pub(crate) fn warn_bitmap_effect(&mut self, msg: impl Into<String>) {
+        self.bitmap_effects_omitted = true;
+        self.warn(msg);
+    }
+
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
         if self.warnings.len() < 200 && !self.warnings.contains(&msg) {
@@ -131,41 +140,36 @@ fn bitmap_budget(free_ram: u64) -> u64 {
     (free * 35 / 100).clamp(floor, 1536 << 20)
 }
 
-/// How much the file's pictures may shrink so they fit the RAM the caller
-/// saw and the 32 768 px pixmap side. 1.0 = draw as stored.
-fn plan_bitmap_scale(datas: &[&[u8]], v: u16, free_ram: u64) -> f64 {
-    let mut px = 0u64;
-    let mut max_side = 0u64;
-    let mut n = 0usize;
-    for d in datas {
-        if let Some(h) = bitmap_header(d, v) {
-            n += 1;
-            px = px.saturating_add(h.width as u64 * h.height as u64);
-            max_side = max_side.max(h.width.max(h.height) as u64);
+/// Count the decoded pixels and the largest side of the picture set.
+fn bitmap_footprint(datas: &[&[u8]], v: u16) -> (usize, u64, u64) {
+    let mut count = 0;
+    let mut pixels = 0u64;
+    let mut max_side = 0;
+    for data in datas {
+        if let Some(h) = bitmap_header(data, v) {
+            count += 1;
+            pixels = pixels.saturating_add(u64::from(h.width) * u64::from(h.height));
+            max_side = max_side.max(u64::from(h.width.max(h.height)));
         }
     }
-    if px == 0 {
-        return 1.0;
-    }
-    let free = if free_ram == 0 { 2 << 30 } else { free_ram };
-    let budget = bitmap_budget(free_ram);
-    let rgba = px.saturating_mul(4);
-    let mut k = if rgba > budget {
+    (count, pixels, max_side)
+}
+
+/// Per-axis scale that fits the decoded pixels and the renderer's 32 768
+/// pixel limit. 1.0 draws and saves the picture at its original size.
+fn plan_bitmap_scale(pixels: u64, max_side: u64, budget: u64) -> f64 {
+    let rgba = pixels.saturating_mul(4);
+    let mut scale = if rgba > budget {
         (budget as f64 / rgba as f64).sqrt()
     } else {
         1.0
     };
-    // The renderer's pixmap limit is 32 768 on a side (8192 is only the
-    // screen window of the Pixels view, not the stored bitmap).
-    if max_side as f64 * k > 32_768.0 {
-        k = 32_768.0 / max_side as f64;
+    if max_side as f64 * scale > 32_768.0 {
+        scale = 32_768.0 / max_side as f64;
     }
-    let k = k.clamp(0.02, 1.0);
-    if k < 1.0 {
-        log::warn!("bitmaps: {n} picture(s), {px} px, sampling to {k:.2} (free {free} bytes)");
-    }
-    k
+    scale.clamp(0.02, 1.0)
 }
+
 /// CDR coordinate unit (version 6 and later) to millimetres.
 const UNIT_MM: f64 = 25.4 / 254000.0;
 /// Coordinate unit of versions before 6 (1/1000 inch) to millimetres.
@@ -7715,9 +7719,30 @@ impl<'a> Ctx<'a> {
     /// A single queue admits pictures by CPU slots and estimated active
     /// buffers, keeping the file order for duplicate image IDs and reports.
     fn read_bitmaps(&mut self, chunks: &[&Chunk]) {
+        self.read_bitmaps_with_available(chunks, FREE_RAM.load(Ordering::Relaxed));
+    }
+
+    fn read_bitmaps_with_available(&mut self, chunks: &[&Chunk], available: u64) {
         let v = self.v;
         let datas: Vec<&'a [u8]> = chunks.iter().map(|c| self.data(c)).collect();
-        let cmyk = datas
+        let budget = bitmap_budget(available);
+        let (mut count, mut pixels, mut max_side) = bitmap_footprint(&datas, v);
+        // Large drawings may store the same pixels thousands of times.
+        // Count and decode exact copies once before reducing resolution.
+        let unique = (v >= 16 && count > 1 && pixels.saturating_mul(4) > budget)
+            .then(|| unique_bitmap_records(&datas));
+        let sources = unique.as_ref().map_or(datas.as_slice(), |(records, _)| {
+            (count, pixels, max_side) = bitmap_footprint(records, v);
+            records.as_slice()
+        });
+        let scale = plan_bitmap_scale(pixels, max_side, budget);
+        if scale < 1.0 {
+            log::warn!(
+                "bitmaps: {count} distinct picture(s), {pixels} px, sampling to {scale:.2} (free {available} bytes)"
+            );
+            self.report.bitmap_scale = Some(scale);
+        }
+        let cmyk = sources
             .iter()
             .any(|d| bitmap_header(d, v).is_some_and(|h| h.model == BITMAP_CMYK && h.bpp == 32));
         if cmyk && self.cmyk_lut.is_none() {
@@ -7735,22 +7760,36 @@ impl<'a> Ctx<'a> {
             }
         }
         let lut = self.cmyk_lut.as_ref();
-        let available = FREE_RAM.load(Ordering::Relaxed);
-        let scale = plan_bitmap_scale(&datas, v, available);
-        for decoded in ordered_bitmap_queue(
-            &datas,
+        let decoded = ordered_bitmap_queue(
+            sources,
             bitmap_worker_count(),
             bitmap_parallel_bytes(available),
             |d| bitmap_work_bytes(d, v, scale),
             |d, row_workers| decode_bitmap(d, v, lut, scale, row_workers),
             |_| Some(Err("bitmap decode worker failed".into())),
-        ) {
-            match decoded {
-                Some(Ok((id, def))) => {
-                    self.bitmaps.insert(id, def);
+        );
+        if let Some((_, indices)) = unique {
+            // Replay IDs in file order, even when a later record gives
+            // a new picture to an ID that already exists.
+            for (data, index) in datas.iter().zip(indices) {
+                match decoded.get(index).and_then(Option::as_ref) {
+                    Some(Ok((_, def))) => {
+                        if let Some(id) = data.first_chunk::<4>() {
+                            self.bitmaps.insert(u32::from_le_bytes(*id), def.clone());
+                        }
+                    }
+                    Some(Err(note)) => self.report.warn(note.clone()),
+                    None => {}
                 }
-                Some(Err(note)) => self.report.warn(note),
-                None => {}
+            }
+        } else {
+            for result in decoded.into_iter().flatten() {
+                match result {
+                    Ok((id, def)) => {
+                        self.bitmaps.insert(id, def);
+                    }
+                    Err(note) => self.report.warn(note),
+                }
             }
         }
     }
@@ -7759,6 +7798,29 @@ impl<'a> Ctx<'a> {
     fn read_bitmap(&mut self, c: &Chunk) {
         self.read_bitmaps(&[c]);
     }
+}
+
+/// Leave the leading image ID out of the comparison. A checksum only
+/// picks a candidate: byte equality includes the palette, ink and mask.
+fn unique_bitmap_records<'a>(data: &[&'a [u8]]) -> (Vec<&'a [u8]>, Vec<usize>) {
+    let mut records: Vec<&[u8]> = Vec::new();
+    let mut candidate = HashMap::new();
+    let mut indices = Vec::with_capacity(data.len());
+    for &record in data {
+        let index = records.len();
+        if let Some(body) = record.get(4..) {
+            let first = *candidate
+                .entry((body.len(), crc32fast::hash(body)))
+                .or_insert(index);
+            if records.get(first).and_then(|other| other.get(4..)) == Some(body) {
+                indices.push(first);
+                continue;
+            }
+        }
+        records.push(record);
+        indices.push(index);
+    }
+    (records, indices)
 }
 
 /// The header of a `bmp ` chunk.
@@ -17281,6 +17343,41 @@ pub(crate) mod tests {
         bmp.extend_from_slice(&[0, 0, 255, 0, 255, 0, 0, 0]);
         bmp.extend_from_slice(&[255, 0, 0, 255, 255, 255, 0, 0]);
         bmp
+    }
+
+    #[test]
+    fn byte_identical_bitmap_ids_share_the_memory_budget_at_original_resolution() {
+        let first = bmp_2x2(10);
+        let duplicate = bmp_2x2(20);
+        let mut different = bmp_2x2(30);
+        let color_byte = different.len() - 8;
+        different[color_byte] ^= 1;
+        let records = [first.as_slice(), duplicate.as_slice(), different.as_slice()];
+        let (_, pixels, side) = bitmap_footprint(&records, 27);
+        assert!(plan_bitmap_scale(pixels, side, 32) < 1.0);
+        let (unique, order) = unique_bitmap_records(&records);
+        assert_eq!(order, [0, 0, 1]);
+        assert_eq!(unique, [first.as_slice(), different.as_slice()]);
+        let (_, pixels, side) = bitmap_footprint(&unique, 27);
+        assert_eq!(plan_bitmap_scale(pixels, side, 32), 1.0);
+
+        let body: Vec<_> = records
+            .iter()
+            .flat_map(|record| chunk(b"bmp ", record))
+            .collect();
+        let drawing = riff(b"CDRU", &body);
+        let tree = crate::riff::parse_with_externals(&drawing, Vec::new(), 27).unwrap();
+        let chunks: Vec<_> = tree.root.find_all(b"bmp ").collect();
+        let mut reader = Ctx::new(&drawing, &tree, 27);
+        reader.read_bitmaps_with_available(&chunks, 64);
+        assert_eq!(reader.bitmaps.len(), 3);
+        assert_eq!(reader.bitmaps[&10].width_px, 2);
+        assert_eq!(
+            reader.bitmaps[&20].png.as_ptr(),
+            reader.bitmaps[&10].png.as_ptr()
+        );
+        assert_ne!(reader.bitmaps[&30].png, reader.bitmaps[&10].png);
+        assert_eq!(reader.report.bitmap_scale, None);
     }
 
     /// version 13+ image fill body (types 9 and 11): one 0x514 record, then the

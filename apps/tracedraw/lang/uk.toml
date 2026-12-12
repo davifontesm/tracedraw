@@ -661,6 +661,7 @@ dialog.rename_page = "Перейменувати сторінку" # mt
 dialog.rendering_intent = "Метод відтворення кольорів" # mt
 dialog.replace = "Замінити" # mt
 dialog.replace_all = "Замінити все" # mt
+dialog.replace_incomplete_cdr = "Цей малюнок відкрито зі спрощеними або відсутніми деталями. Якщо замінити початковий файл CDR, ці деталі буде втрачено. Щоб зберегти оригінал, виберіть «Зберегти як» і вкажіть іншу назву."
 dialog.replace_question = "{name} уже існує. Замінити?" # mt
 dialog.replace_with = "Замінити на:" # mt
 dialog.resample = "Змінити роздільність" # mt

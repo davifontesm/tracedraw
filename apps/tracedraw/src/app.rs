@@ -1297,6 +1297,8 @@ pub struct App {
     /// it is saved under a name of its own: opening that file again shows
     /// this drawing instead of a second copy (#645).
     pub opened_from: Option<PathBuf>,
+    /// The original CDR whose contents were simplified when opened.
+    pub(crate) cdr_lossy_source: Option<PathBuf>,
     /// The drawing's file in a GitHub repository, when it came from one.
     pub remote: Option<crate::github::Remote>,
     /// The last vector object's picture without its bitmap effects, by its
@@ -3861,6 +3863,7 @@ impl App {
             file: None,
             file_holds: Default::default(),
             opened_from: None,
+            cdr_lossy_source: None,
             remote: None,
             vector_fx_base: Default::default(),
             github: Default::default(),
@@ -11040,6 +11043,7 @@ impl App {
         }
         // Objects of a `.cdr` file left out because they could not be read.
         let mut unread = 0usize;
+        let mut cdr_read_incomplete = false;
         let mut damaged: Option<String> = None;
         let mut shrunk = Vec::new();
         // A PDF opened as pictures, at this resolution (#2570).
@@ -11527,6 +11531,10 @@ impl App {
                 e
             })
             .map(|(mut doc, mut report)| {
+                cdr_read_incomplete = report.bitmap_scale.is_some()
+                    || report.bitmap_effects_omitted
+                    || report.skipped_objects > 0
+                    || anyway;
                 // Embedded spreadsheets as editable tables, when asked (#5375).
                 if workbook_tables {
                     let books = std::mem::take(&mut report.workbooks);
@@ -11583,6 +11591,9 @@ impl App {
                 }
                 self.opened_from = (!crate::files::WEB && !is_template_path(&path))
                     .then(|| crate::files::canonical(&path));
+                if cdr_read_incomplete {
+                    self.cdr_lossy_source.clone_from(&self.opened_from);
+                }
                 self.cdr_version = cdr_version;
                 self.cdr_unsaved_version =
                     opened_version.filter(|v| *v < tracedraw_cdr::write::CHECKED_SINCE);
@@ -11738,6 +11749,20 @@ impl App {
     }
 
     fn save_to_with(&mut self, path: PathBuf, progress: bool) {
+        if self.is_lossy_cdr_source(&path) {
+            self.dialog = crate::ui::dialogs::Dialog::ConfirmCdrOverwrite { path };
+            return;
+        }
+        self.save_to_confirmed(path, progress);
+    }
+
+    fn is_lossy_cdr_source(&self, path: &std::path::Path) -> bool {
+        self.cdr_lossy_source
+            .as_ref()
+            .is_some_and(|source| crate::files::same_path(source, &crate::files::canonical(path)))
+    }
+
+    pub(crate) fn save_to_confirmed(&mut self, path: PathBuf, progress: bool) {
         // Script > Record keeps the save (#5134).
         self.note_recorded_line(&crate::scripting::save_script_line(&path, false));
         // A save still being written ends first: two never write at once.
@@ -11944,6 +11969,9 @@ impl App {
         match result {
             Ok(()) => {
                 self.engine.mark_saved();
+                if self.is_lossy_cdr_source(&path) {
+                    self.cdr_lossy_source = None;
+                }
                 self.file = Some(path.clone());
                 // A file that was not there to be held is now.
                 self.file_holds.written(&path);
@@ -17692,6 +17720,37 @@ mod tests {
         // Not saved over: a print file is not a drawing.
         assert!(back.file.is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saving_an_incomplete_cdr_over_its_source_requires_confirmation() {
+        let dir = std::env::temp_dir().join(format!("td-cdr-source-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("source.cdr");
+        let original = b"original drawing";
+        std::fs::write(&path, original).unwrap();
+        let mut app = App::headless();
+        let doc = app.doc().clone();
+        let report = tracedraw_cdr::ParseReport {
+            version: Some(tracedraw_cdr::Version(27)),
+            bitmap_scale: Some(0.5),
+            ..Default::default()
+        };
+        app.opened_read = Some((
+            path.clone(),
+            Ok(crate::opening::OpenedFile::Cdr(doc, Box::new(report))),
+        ));
+        app.open_path_with_password(path.clone(), "");
+        app.save_to(path.clone());
+        assert!(
+            matches!(&app.dialog, crate::ui::dialogs::Dialog::ConfirmCdrOverwrite { path: target } if target == &path)
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        let copy = dir.join("copy.cdr");
+        app.save_to(copy.clone());
+        assert!(copy.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
