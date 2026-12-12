@@ -490,7 +490,7 @@ impl UnownedWindow {
             leap!(result).ignore_error();
 
             // Select XInput2 events
-            let mask = xinput::XIEventMask::MOTION
+            let mut mask = xinput::XIEventMask::MOTION
                 | xinput::XIEventMask::BUTTON_PRESS
                 | xinput::XIEventMask::BUTTON_RELEASE
                 | xinput::XIEventMask::ENTER
@@ -500,6 +500,11 @@ impl UnownedWindow {
                 | xinput::XIEventMask::TOUCH_BEGIN
                 | xinput::XIEventMask::TOUCH_UPDATE
                 | xinput::XIEventMask::TOUCH_END;
+            if xconn.supports_pinch {
+                mask |= xinput::XIEventMask::GESTURE_PINCH_BEGIN
+                    | xinput::XIEventMask::GESTURE_PINCH_UPDATE
+                    | xinput::XIEventMask::GESTURE_PINCH_END;
+            }
             leap!(xconn.select_xinput_events(window.xwindow, super::ALL_MASTER_DEVICES, mask))
                 .ignore_error();
 

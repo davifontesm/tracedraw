@@ -194,6 +194,15 @@ change marked `TraceDraw:` in a comment.
 
 ## winit 0.30.13
 
+- Change: Linux touchpad pinches emit the existing `PinchGesture` event for
+  each change of scale. X11 negotiates XInput 2.4 before subscribing to
+  pinch events. Wayland binds the pointer gestures protocol when
+  available. Both use `pinch_scale.rs` to convert absolute scales into
+  the increments expected by egui.
+- Change: Wayland emits pixel movement as a moved event even when the
+  compositor delivers it with the start or end of a scroll. Consumers
+  can track the scroll's phase and still receive the full movement.
+
 - Change: a graphics tablet's pen reports its pressure on X11 and macOS
   (#850). winit 0.30 carries pen pressure on Windows only, as a
   `WindowEvent::Touch` with a `force`, which egui-winit hands to egui as

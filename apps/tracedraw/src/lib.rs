@@ -430,6 +430,10 @@ mod x11_copy;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "../../../vendor/winit/src/pen_pressure.rs"]
 mod winit_pen_pressure;
+// The Linux touchpad pinch scale conversion in the same copy.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "../../../vendor/winit/src/pinch_scale.rs"]
+mod winit_pinch_scale;
 // The size bounds of the patched winit copy on Windows, with their tests
 // (vendor/README.md, #2487).
 #[cfg(all(test, not(target_arch = "wasm32")))]

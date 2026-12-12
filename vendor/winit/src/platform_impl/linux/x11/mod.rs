@@ -231,14 +231,6 @@ impl<T: 'static> EventLoop<T> {
             .expect("Failed to query XKB extension")
             .expect("X server missing XKB extension");
 
-        // Check for XInput2 support.
-        xconn
-            .xcb_connection()
-            .xinput_xi_query_version(2, 3)
-            .expect("Failed to send XInput2 query version request")
-            .reply()
-            .expect("Error while checking for XInput2 query version reply");
-
         xconn.update_cached_wm_info(root);
 
         // Create an event loop.
@@ -978,6 +970,7 @@ pub struct Device {
     // TraceDraw: the valuator labelled "Abs Pressure" of a graphics
     // tablet's pen, with its range (vendor/README.md).
     pressure_axis: Option<PressureAxis>,
+    pinch_scale: crate::pinch_scale::PinchScale,
     // For master devices, this is the paired device (pointer <-> keyboard).
     // For slave devices, this is the master.
     attachment: c_int,
@@ -1046,6 +1039,7 @@ impl Device {
             _name: name.into_owned(),
             scroll_axes,
             pressure_axis,
+            pinch_scale: Default::default(),
             attachment: info.attachment,
         };
         device.reset_scroll_position(info);

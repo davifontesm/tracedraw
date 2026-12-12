@@ -1463,6 +1463,9 @@ pub(crate) fn drawing_window(app: &mut App, ui: &mut Ui, full: egui::Rect) {
                     }
                 }
             } else if zoom_delta != 1.0 {
+                if pinched || fingers {
+                    app.zoom_glide.stop();
+                }
                 app.view.zoom_at(h, zoom_delta);
             } else if app.settings.wheel_zooms {
                 // Alt+wheel scrolls up and down, Shift+wheel sideways (the

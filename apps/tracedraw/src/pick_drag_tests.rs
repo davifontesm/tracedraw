@@ -16492,6 +16492,52 @@ fn smooth_scrolling_pans_while_notches_zoom() {
     }
 }
 
+#[test]
+fn a_short_touchpad_scroll_moves_the_view_and_preserves_zoom() {
+    let (ctx, mut app, _) = setup();
+    app.settings.smooth_scroll_pans = true;
+    let at = Pos2::new(700.0, 500.0);
+    wheel_frame(&ctx, &mut app, 10.0, vec![Event::PointerMoved(at)]);
+    wheel_frame(&ctx, &mut app, 10.02, vec![Event::PointerMoved(at)]);
+    let before = app.view;
+    let scroll = |phase, delta| Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta,
+        phase,
+        modifiers: Modifiers::NONE,
+    };
+    let movement = egui::vec2(3.0, 4.0);
+    wheel_frame(
+        &ctx,
+        &mut app,
+        10.04,
+        vec![
+            scroll(egui::TouchPhase::Start, egui::Vec2::ZERO),
+            scroll(egui::TouchPhase::Move, movement),
+            scroll(egui::TouchPhase::End, egui::Vec2::ZERO),
+        ],
+    );
+    assert_eq!(app.view.zoom, before.zoom);
+    assert_eq!(app.view.origin, before.origin + movement);
+}
+
+#[test]
+fn a_touchpad_pinch_applies_its_scale_and_stops_the_wheel_glide() {
+    let (ctx, mut app, _) = setup();
+    app.settings.smooth_zoom = true;
+    let at = Pos2::new(700.0, 500.0);
+    wheel_frame(&ctx, &mut app, 10.0, vec![Event::PointerMoved(at)]);
+    wheel_frame(&ctx, &mut app, 10.02, vec![Event::PointerMoved(at)]);
+    wheel_frame(&ctx, &mut app, 10.04, vec![notch()]);
+    assert!(app.zoom_glide.active());
+    let before = app.view;
+    wheel_frame(&ctx, &mut app, 10.06, vec![Event::Zoom(1.15)]);
+    assert!(!app.zoom_glide.active());
+    assert!((app.view.zoom / before.zoom - 1.15).abs() < 1e-5);
+    let point = before.to_page(at);
+    assert!((app.view.to_screen(point) - at).length() < 1e-3);
+}
+
 /// The wheel zoom's glide follows the wheel's speed: a notch right after
 /// another (a fast turn) does more of its zoom in its first frame than a
 /// notch after a pause; both still zoom the step a notch in all (#1648).

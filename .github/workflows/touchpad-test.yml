@@ -1,0 +1,114 @@
+name: Linux touchpad test
+
+on:
+  push:
+    branches: [fix/linux-touchpad]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-touchpad-test
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux-x86-64:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: touchpad-linux-release
+      - name: Install Linux libraries and visual test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb openbox x11-utils libgl1-mesa-dri libxkbcommon-x11-0 python3-xlib imagemagick
+      - name: Compile the Linux editor
+        run: cargo build --locked --release -p tracedraw
+      - name: Check the editor window
+        run: scripts/visual/window_check.sh target/release/tracedraw
+      - name: Check common editing and navigation actions
+        run: |
+          mkdir -p target/debug
+          ln -s ../release/tracedraw target/debug/tracedraw
+          for scenario in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/touchpad-visual/$scenario"
+            scripts/visual/run.sh "scripts/visual/$scenario.py" | tee "$RUNNER_TEMP/$scenario.log"
+            test -s "$TRACEDRAW_SHOTS/app.log"
+            if grep -Ei 'panic|APP EXIT' "$TRACEDRAW_SHOTS/app.log"; then exit 1; fi
+            if grep -E 'DEAD|Traceback' "$RUNNER_TEMP/$scenario.log"; then exit 1; fi
+          done
+          grep -F 'alive' "$RUNNER_TEMP/smoke_edit.log"
+          grep -F 'survived' "$RUNNER_TEMP/monkey.log"
+      - name: Package the standalone test build
+        run: |
+          package="$RUNNER_TEMP/TraceDraw-Touchpad"
+          mkdir -p "$package"
+          install -m755 target/release/tracedraw "$package/"
+          cp LICENSE-MIT LICENSE-APACHE "$package/"
+          git rev-parse HEAD > "$package/COMMIT"
+          cat > "$package/testar-touchpad" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+          mode=x11
+          if [[ "${1:-}" == wayland ]]; then
+            mode=wayland
+            shift
+          fi
+          export TRACEDRAW_CONFIG_DIR="$PWD/perfil-$mode"
+          export RUST_LOG="${RUST_LOG:-info,tracedraw::frame_stats=debug}"
+          mkdir -p "$TRACEDRAW_CONFIG_DIR"
+          if [[ ! -e "$TRACEDRAW_CONFIG_DIR/settings.json" ]]; then
+            if [[ "$mode" == wayland ]]; then
+              printf '%s\n' '{"check_updates":false,"update_check_asked":true,"wheel_zooms":true,"smooth_scroll_pans":true}' > "$TRACEDRAW_CONFIG_DIR/settings.json"
+            else
+              printf '%s\n' '{"check_updates":false,"update_check_asked":true,"wheel_zooms":false}' > "$TRACEDRAW_CONFIG_DIR/settings.json"
+            fi
+          fi
+          exec ./tracedraw "--$mode" --new-instance "$@"
+          SH
+          chmod +x "$package/testar-touchpad"
+          bash -n "$package/testar-touchpad"
+          (cd "$package" && sha256sum tracedraw testar-touchpad > SHA256SUMS)
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/tracedraw-touchpad-linux-x86_64.tar.gz" TraceDraw-Touchpad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-touchpad-linux-x86_64
+          path: ${{ runner.temp }}/tracedraw-touchpad-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: touchpad-visual-checks
+          path: ${{ runner.temp }}/touchpad-visual
+          if-no-files-found: ignore
+          retention-days: 7
+
+  workspace-tests:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: touchpad-workspace-tests
+      - name: Install Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Test the workspace
+        run: cargo test --locked --workspace
