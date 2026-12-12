@@ -342,11 +342,16 @@ fn read_cdr(
         .and_then(|s| s.to_str())
         .unwrap_or("Untitled")
         .to_string();
-    let opened = tracedraw_cdr::open_reader(source, &title, || {
-        check_cancelled(cancel)?;
-        building.store(true, Ordering::Relaxed);
-        Ok(())
-    });
+    let opened = tracedraw_cdr::open_reader_with_storage(
+        source,
+        &title,
+        || {
+            check_cancelled(cancel)?;
+            building.store(true, Ordering::Relaxed);
+            Ok(())
+        },
+        crate::files::cdr_store(),
+    );
     check_cancelled(cancel).map_err(|e| e.to_string())?;
     opened
         .map(|(mut doc, report)| {

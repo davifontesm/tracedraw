@@ -353,7 +353,12 @@ fn read_document(
         || lower.ends_with(".cdrt")
         || lower.ends_with(".cmx")
     {
-        tracedraw_cdr::open(path)
+        #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+        let store =
+            Some(tracedraw_io::scratch_stream::store as tracedraw_cdr::container::StoreStream);
+        #[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+        let store = None;
+        tracedraw_cdr::open_with_storage(std::path::Path::new(path), false, store)
             .map(|(d, r)| (d, Some(r)))
             .map_err(|e| e.to_string())
     } else if lower.ends_with(".pdf")

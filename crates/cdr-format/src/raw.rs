@@ -105,7 +105,7 @@ impl UnknownTags {
 pub struct RawTable {
     /// The buffers the records point into: the main stream first, then
     /// the tree's out-of-line streams in their order.
-    pub buffers: Vec<SharedBytes>,
+    pub buffers: Vec<crate::riff::Bytes>,
     /// The list paths records refer to, each the list types from the
     /// root down (`["CDRU", "page", "layr", "obj "]`).
     pub paths: Vec<Vec<[u8; 4]>>,
@@ -182,7 +182,7 @@ const MAX_RECORDS: usize = 4_000_000;
 /// for a file of `version`.
 pub fn collect(tree: &Tree, main: SharedBytes, version: u16, known: &Known) -> RawTable {
     let mut buffers = Vec::with_capacity(tree.streams.len() + 1);
-    buffers.push(main);
+    buffers.push(crate::riff::shared_buffer(main));
     buffers.extend(tree.streams.iter().cloned());
     let mut table = RawTable {
         buffers,
@@ -216,7 +216,7 @@ fn release_unused_streams(table: &mut RawTable) {
     }
     for (buf, used) in table.buffers.iter_mut().zip(used).skip(1) {
         if !used {
-            *buf = SharedBytes::default();
+            *buf = crate::riff::Bytes::new();
         }
     }
 }
@@ -434,14 +434,14 @@ mod tests {
             end: 2,
         };
         let mut table = RawTable {
-            buffers: vec![Arc::new(vec![1; 4]), Arc::new(vec![2; 4]), Arc::new(vec![3; 4])],
+            buffers: vec![vec![1; 4].into(), vec![2; 4].into(), vec![3; 4].into()],
             paths: vec![vec![*b"CDRD"]],
             records: BTreeMap::new(),
         };
         table.records.insert(Owner::Object(1), vec![record(2)]);
         release_unused_streams(&mut table);
         assert_eq!(table.buffers.len(), 3, "places kept");
-        assert_eq!(*table.buffers[0], vec![1; 4], "the file stays");
+        assert_eq!(table.buffers[0].as_ref(), &[1; 4], "the file stays");
         assert!(table.buffers[1].is_empty(), "unused stream let go");
         assert_eq!(table.bytes(&table.records[&Owner::Object(1)][0]), &[3, 3]);
     }
@@ -466,7 +466,7 @@ mod tests {
         assert_eq!(obj[1].index, 3);
         assert_eq!(table.path_of(&obj[1]), "CDRD/page/layr/obj ");
         // The buffers are shared, not copied.
-        assert!(Arc::ptr_eq(&table.buffers[0], &bytes));
+        assert_eq!(table.buffers[0].as_ptr(), bytes.as_ptr());
         let summary = table.summary();
         assert_eq!(summary.records(), 3);
         assert_eq!(

@@ -216,14 +216,32 @@ pub(crate) fn nib_in_object(s: &mut tracedraw_core::Stroke, t: tracedraw_core::A
 
 /// Read a `.cdr` file into a document. The report lists what was skipped.
 pub fn open(path: impl AsRef<Path>) -> Result<(tracedraw_core::Document, ParseReport)> {
+    open_with_storage(path.as_ref(), false, None)
+}
+
+/// A native file open with optional storage for large external streams.
+pub fn open_with_storage(
+    path: &Path,
+    damaged: bool,
+    store: Option<container::StoreStream>,
+) -> Result<(tracedraw_core::Document, ParseReport)> {
     let title = path
-        .as_ref()
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("Untitled")
-        .to_string();
-    let file = std::fs::File::open(path.as_ref())?;
-    open_reader(BufReader::new(file), &title, || Ok(()))
+        .unwrap_or("Untitled");
+    let read = || {
+        open_reader_with_storage(
+            BufReader::new(std::fs::File::open(path)?),
+            title,
+            || Ok(()),
+            store,
+        )
+    };
+    if damaged {
+        open_accepting_damage(read)
+    } else {
+        read()
+    }
 }
 
 // Optional ZIP members may be missing or unreadable as drawing data.
@@ -263,9 +281,19 @@ impl<R: Seek> Seek for ArchiveSource<R> {
 /// the source, without buffering the entire compressed archive. `building`
 /// runs after the drawing streams are read, before interpreting the drawing.
 pub fn open_reader<R: Read + Seek>(
+    source: R,
+    title: &str,
+    building: impl FnOnce() -> io::Result<()>,
+) -> Result<(tracedraw_core::Document, ParseReport)> {
+    open_reader_with_storage(source, title, building, None)
+}
+
+/// The seekable reader with an OS-specific scratch stream provider.
+pub fn open_reader_with_storage<R: Read + Seek>(
     mut source: R,
     title: &str,
     building: impl FnOnce() -> io::Result<()>,
+    store: Option<container::StoreStream>,
 ) -> Result<(tracedraw_core::Document, ParseReport)> {
     let mut bytes = Vec::new();
     source.by_ref().take(4).read_to_end(&mut bytes)?;
@@ -277,7 +305,7 @@ pub fn open_reader<R: Read + Seek>(
                     error: None,
                 };
                 let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
-                let read = open_zip_keeping(&mut source, title, free, building);
+                let read = open_zip_keeping(&mut source, title, free, building, store);
                 if let Some(error) = source.error {
                     return Err(error.into());
                 }
@@ -410,7 +438,7 @@ fn open_buffer_keeping(
     }
     if bytes.starts_with(b"PK\x03\x04") {
         let free = parse::FREE_RAM.load(std::sync::atomic::Ordering::Relaxed);
-        return open_zip_keeping(Cursor::new(bytes), title, free, || Ok(()));
+        return open_zip_keeping(Cursor::new(bytes), title, free, || Ok(()), None);
     }
     let container = container::detect(&bytes)?;
     finish_open::<Cursor<&[u8]>>(
@@ -427,6 +455,7 @@ fn open_zip_keeping<R: Read + Seek>(
     title: &str,
     free: u64,
     building: impl FnOnce() -> io::Result<()>,
+    store: Option<container::StoreStream>,
 ) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
     let mut archive = ZipArchive::new(source)?;
     let package = container::detect_zip(&mut archive)?;
@@ -437,27 +466,28 @@ fn open_zip_keeping<R: Read + Seek>(
     else {
         return Err(Error::NotCdr);
     };
-    // Gigabytes of picture streams with less memory free stop here, with
-    // why, rather than run the machine out of memory (#5865).
-    if free != 0 {
-        let need = container::zip_inflated_size(&mut archive, &riff_member, &data_files);
-        container::check_stream_size(need, free)?;
-    }
+    let plan = container::StreamPlan::new(
+        &mut archive,
+        &riff_member,
+        &data_files,
+        free,
+        store.is_some(),
+    )?;
     let riff = container::zip_riff_stream(&mut archive, &riff_member)?;
-    let externals = container::zip_external_streams(&mut archive, &data_files);
+    let externals = plan.read(&mut archive, &data_files, free, store)?;
     building()?;
     finish_open(riff, externals, package.version, title, Some(&mut archive))
 }
 
 fn finish_open<R: Read + Seek>(
     riff: Vec<u8>,
-    externals: Vec<Vec<u8>>,
+    externals: Vec<riff::Bytes>,
     version: Version,
     title: &str,
     mut archive: Option<&mut ZipArchive<R>>,
 ) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
     let riff = Arc::new(riff);
-    let root = riff::parse_with_externals(&riff, externals, version.0)?;
+    let root = riff::parse_with_buffers(&riff, externals, version.0)?;
     let cmyk_profile = archive.as_deref_mut().and_then(container::zip_cmyk_profile);
     let mut member = |name, limit| {
         archive
@@ -730,10 +760,16 @@ mod open_reader_tests {
     fn a_seekable_cdr_checks_the_total_before_building_the_document() {
         let source = Cursor::new(package());
         let mut building = false;
-        let result = open_zip_keeping(source, "over budget", 16, || {
-            building = true;
-            Ok(())
-        });
+        let result = open_zip_keeping(
+            source,
+            "over budget",
+            16,
+            || {
+                building = true;
+                Ok(())
+            },
+            None,
+        );
         assert!(matches!(
             result,
             Err(Error::NeedsMemory { need: 25, free: 16 })
