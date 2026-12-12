@@ -10036,11 +10036,6 @@ fn enveloped_artistic_text_is_written_as_enveloped_text() {
     }
 }
 
-/// A picture in a frame given a transparency keeps it when saved: the
-/// clip frame's opacity, and its graded transparency from version 16,
-/// go to the container, whose transparency covers the picture. The
-/// frame shape's own was written, so the picture was saved opaque
-/// (#2513).
 #[test]
 fn cdr_22_keeps_rgb_values_even_under_transparent_pixels() {
     use tracedraw_core::bitmap_warp::{decode_rgba, encode_rgba};
@@ -10073,6 +10068,11 @@ fn cdr_22_keeps_rgb_values_even_under_transparent_pixels() {
     assert_eq!(decode_rgba(png).unwrap(), (3, 2, pixels.to_vec()));
 }
 
+/// A picture in a frame given a transparency keeps it when saved: the
+/// clip frame's opacity, and its graded transparency from version 16,
+/// go to the container, whose transparency covers the picture. The
+/// frame shape's own was written, so the picture was saved opaque
+/// (#2513).
 #[test]
 fn a_picture_in_a_frame_keeps_its_transparency() {
     let png = {
