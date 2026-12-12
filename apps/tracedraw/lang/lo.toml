@@ -4553,6 +4553,7 @@ status.fit_live_angle = "ມຸມ: {value}" # mt
 status.corner_tag_distance = "ໄລຍະ: {r}" # mt
 status.shape_builder_select = "ເລືອກວັດຖຸທີ່ຊ້ອນກັນເພື່ອສ້າງກ່ອນ" # mt
 status.could_not_encode_image = "ບໍ່ສາມາດເຂົ້າລະຫັດຮູບພາບໄດ້: {e}"
+status.cdr_memory = "ການແຕກໄຟລ໌ຮູບແຕ້ມນີ້ຕ້ອງໃຊ້ໜ່ວຍຄວາມຈຳ {need} GiB. ມີໜ່ວຍຄວາມຈຳຫວ່າງ {free} GiB. ປິດໂປຣແກຣມອື່ນແລ້ວລອງໃໝ່."
 status.could_not_open = "ບໍ່ສາມາດເປີດ {p} ໄດ້: {e}"
 status.closed_format = "{name} ແມ່ນໄຟລ໌ຂອງແອັບທີ່ບໍ່ເຜີຍແຜ່ຮູບແບບຂອງມັນ, ສະນັ້ນ TraceDraw ອ່ານບໍ່ໄດ້. ໃຫ້ສົ່ງອອກຈາກແອັບນັ້ນເປັນ PDF (ເສັ້ນໂຄ້ງ, ຂໍ້ຄວາມ ແລະ ຮູບ ຍັງແກ້ໄຂໄດ້) ຫຼື SVG ແລ້ວເປີດໄຟລ໌ນັ້ນ." # mt
 status.could_not_open_viewer = "ບໍ່ສາມາດເປີດໂປຣແກຣມເບິ່ງຂອງລະບົບໄດ້"

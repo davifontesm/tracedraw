@@ -4543,6 +4543,7 @@ status.fit_live_angle = "कोण: {value}" # mt
 status.corner_tag_distance = "दूरी: {r}" # mt
 status.shape_builder_select = "पहले उन ओवरलैप होते ऑब्जेक्ट को चुनें जिनसे बनाना है" # mt
 status.could_not_encode_image = "छवि एन्कोड नहीं हो सकी: {e}"
+status.cdr_memory = "इस चित्र को डीकंप्रेस करने के लिए {need} GiB मेमोरी चाहिए। उपलब्ध मेमोरी {free} GiB है। दूसरे प्रोग्राम बंद करके फिर कोशिश करें।"
 status.could_not_open = "{p} खोला नहीं जा सका: {e}"
 status.closed_format = "{name} ऐसे ऐप्लिकेशन की अपनी फ़ाइल है जो अपना फ़ॉर्मेट प्रकाशित नहीं करता, इसलिए TraceDraw इसे नहीं पढ़ सकता। उसी ऐप्लिकेशन से इसे PDF (वक्र, टेक्स्ट और चित्र संपादन योग्य रहते हैं) या SVG के रूप में एक्सपोर्ट करें और वह फ़ाइल खोलें।" # mt
 status.could_not_open_viewer = "सिस्टम व्यूअर नहीं खोला जा सका"

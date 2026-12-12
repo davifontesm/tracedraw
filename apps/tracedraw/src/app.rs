@@ -11654,6 +11654,9 @@ impl App {
                 // it anyway, not only in a line of the status bar (#4332).
                 if let Some(reason) = damaged {
                     self.dialog = crate::ui::dialogs::Dialog::DamagedFile { path, reason };
+                } else if matches!(ext.as_str(), "cdr" | "cmx") {
+                    log::warn!("{}", self.status);
+                    self.dialog = crate::ui::dialogs::Dialog::OpenDrawingError(self.status.clone());
                 }
             }
         }
@@ -13313,7 +13316,7 @@ impl App {
                 tracedraw_cdr::Error::Damaged(why) => Some(why.clone()),
                 _ => None,
             };
-            (e.to_string(), why)
+            (crate::opening::cdr_error_message(&e), why)
         })?;
         // Clones saved by TraceDraw follow their masters again (#2879).
         crate::object_clone::rebase_clone_links(&mut doc);
@@ -17689,6 +17692,24 @@ mod tests {
         // Not saved over: a print file is not a drawing.
         assert!(back.file.is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_cdr_from_welcome_shows_the_reason_and_keeps_the_drawing() {
+        let mut app = App::headless();
+        app.show_welcome = true;
+        let path = std::path::PathBuf::from("large.cdr");
+        let reason = crate::opening::cdr_error_message(&tracedraw_cdr::Error::NeedsMemory {
+            need: 7_000_000_000,
+            free: 5_000_000_000,
+        });
+        let pages = app.doc().pages.len();
+        app.opened_read = Some((path.clone(), Err(reason.clone())));
+        app.open_path(path);
+        assert!(matches!(&app.dialog, crate::ui::dialogs::Dialog::OpenDrawingError(text)
+            if text.contains("large.cdr") && text.contains(&reason)));
+        assert_eq!(app.doc().pages.len(), pages);
+        assert!(app.settings.recent_files.iter().all(|p| !p.ends_with("large.cdr")));
     }
 
     #[test]

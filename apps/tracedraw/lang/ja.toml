@@ -4543,6 +4543,7 @@ status.fit_live_angle = "角度: {value}" # mt
 status.corner_tag_distance = "距離: {r}" # mt
 status.shape_builder_select = "まず、作成に使う重なったオブジェクトを選択してください" # mt
 status.could_not_encode_image = "画像をエンコードできません: {e}"
+status.cdr_memory = "この図面の展開には {need} GiB のメモリが必要です。使用可能なメモリは {free} GiB です。他のプログラムを閉じてから、もう一度お試しください。"
 status.could_not_open = "{p} を開けません: {e}"
 status.closed_format = "{name} は形式を公開していないアプリケーションの独自ファイルのため、TraceDraw では読み込めません。そのアプリケーションで PDF（曲線・テキスト・画像は編集可能なまま）または SVG に書き出し、そのファイルを開いてください。" # mt
 status.could_not_open_viewer = "システムのビューアーを開けませんでした"

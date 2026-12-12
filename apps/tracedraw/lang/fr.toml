@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Angle : {value}" # mt
 status.corner_tag_distance = "Distance : {r}"
 status.shape_builder_select = "Sélectionnez d'abord les objets superposés à assembler"
 status.could_not_encode_image = "Impossible d'encoder l'image : {e}"
+status.cdr_memory = "La décompression de ce dessin nécessite {need} Gio. La mémoire disponible est de {free} Gio. Fermez d’autres programmes et réessayez."
 status.could_not_open = "Impossible d'ouvrir {p} : {e}"
 status.closed_format = "{name} est le fichier natif d'une application qui ne publie pas son format : TraceDraw ne peut pas le lire. Exportez-le depuis cette application en PDF (courbes, textes et images restent modifiables) ou en SVG, puis ouvrez ce fichier." # mt
 status.could_not_open_viewer = "Impossible d'ouvrir le visualiseur du système"

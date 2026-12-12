@@ -4685,6 +4685,7 @@ status.fit_live_angle = "Góc: {value}" # mt
 status.corner_tag_distance = "Khoảng cách: {r}"
 status.shape_builder_select = "Chọn các đối tượng chồng chéo để xây dựng trước tiên"
 status.could_not_encode_image = "Không thể mã hóa hình ảnh: {e}"
+status.cdr_memory = "Cần {need} GiB bộ nhớ để giải nén bản vẽ này. Hiện có {free} GiB bộ nhớ khả dụng. Hãy đóng các chương trình khác rồi thử lại."
 status.could_not_open = "Không thể mở {p}: {e}"
 status.closed_format = "{name} là tệp gốc của ứng dụng không công bố định dạng của nó nên TraceDraw không thể đọc được. Xuất nó từ ứng dụng đó dưới dạng PDF (đường cong, văn bản và hình ảnh vẫn có thể chỉnh sửa được) hoặc SVG và mở tệp đó."
 status.could_not_open_viewer = "Không thể mở trình xem hệ thống"

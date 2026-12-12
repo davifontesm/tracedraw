@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Açı: {value}" # mt
 status.corner_tag_distance = "Mesafe: {r}" # mt
 status.shape_builder_select = "Önce birlikte şekil oluşturulacak üst üste binen nesneleri seçin" # mt
 status.could_not_encode_image = "Görüntü kodlanamadı: {e}"
+status.cdr_memory = "Bu çizimi açmak için {need} GiB bellek gerekiyor. Kullanılabilir bellek {free} GiB. Diğer programları kapatıp yeniden deneyin."
 status.could_not_open = "{p} açılamadı: {e}"
 status.closed_format = "{name}, biçimini yayımlamayan bir uygulamanın kendi dosyasıdır; bu yüzden TraceDraw onu okuyamaz. O uygulamada PDF (eğriler, metin ve resimler düzenlenebilir kalır) ya da SVG olarak dışa aktarın ve o dosyayı açın." # mt
 status.could_not_open_viewer = "Sistem görüntüleyicisi açılamadı"

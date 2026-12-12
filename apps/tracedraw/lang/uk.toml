@@ -4078,6 +4078,7 @@ status.corner_tag_radius = "Радіус: {r}" # mt
 status.corner_tag_distance = "Відстань: {r}" # mt
 status.shape_builder_select = "Спочатку виберіть об'єкти з перекриттями для побудови фігури" # mt
 status.could_not_encode_image = "Не вдалося закодувати зображення: {e}" # mt
+status.cdr_memory = "Для розпакування цього малюнка потрібно {need} ГіБ пам’яті. Доступно {free} ГіБ. Закрийте інші програми та спробуйте ще раз."
 status.could_not_open = "Не вдалося відкрити {p}: {e}" # mt
 status.closed_format = "{name} is the native file of an application that does not publish its format, so TraceDraw cannot read it. Export it from that application as PDF (curves, text and pictures stay editable) or SVG, and open that file." # review
 status.could_not_open_viewer = "Не вдалося відкрити системний переглядач" # mt

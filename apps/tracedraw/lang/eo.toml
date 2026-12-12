@@ -4616,6 +4616,7 @@ status.fit_live_angle = "Angulo: {value}" # mt
 status.corner_tag_distance = "Distanco: {r}" # mt
 status.shape_builder_select = "Unue elektu la interkovrantajn objektojn por konstrui" # mt
 status.could_not_encode_image = "Ne eblis kodi la bildon: {e}" # mt
+status.cdr_memory = "Por malpaki ĉi tiun desegnon necesas {need} GiB da memoro. Disponeblas {free} GiB. Fermu aliajn programojn kaj reprovu."
 status.could_not_open = "Ne eblis malfermi {p}: {e}" # mt
 status.closed_format = "{name} estas la denaska dosiero de aplikaĵo, kiu ne publikigas sian formaton, do TraceDraw ne povas legi ĝin. Eksportu ĝin el tiu aplikaĵo kiel PDF (kurboj, teksto kaj bildoj restas redakteblaj) aŭ SVG, kaj malfermu tiun dosieron." # mt
 status.could_not_open_viewer = "Ne eblis malfermi la sisteman vidigilon" # mt

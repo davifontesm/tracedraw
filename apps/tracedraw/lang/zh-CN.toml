@@ -4543,6 +4543,7 @@ status.fit_live_angle = "角度：{value}" # mt
 status.corner_tag_distance = "距离：{r}" # mt
 status.shape_builder_select = "请先选择要构建的重叠对象" # mt
 status.could_not_encode_image = "无法编码图像：{e}"
+status.cdr_memory = "解压此绘图需要 {need} GiB 内存，当前可用内存为 {free} GiB。请关闭其他程序后重试。"
 status.could_not_open = "无法打开 {p}：{e}"
 status.closed_format = "{name} 是一个不公开其格式的应用程序的原生文件，因此 TraceDraw 无法读取。请在该应用程序中将其导出为 PDF（曲线、文字和图片仍可编辑）或 SVG，然后打开该文件。" # mt
 status.could_not_open_viewer = "无法打开系统查看器"

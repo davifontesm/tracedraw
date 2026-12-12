@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Úhel: {value}" # mt
 status.corner_tag_distance = "Vzdálenost: {r}" # mt
 status.shape_builder_select = "Nejprve vyberte překrývající se objekty, se kterými chcete pracovat" # mt
 status.could_not_encode_image = "Obrázek nelze zakódovat: {e}"
+status.cdr_memory = "Rozbalení této kresby vyžaduje {need} GiB. K dispozici je {free} GiB paměti. Zavřete jiné programy a zkuste to znovu."
 status.could_not_open = "Nelze otevřít {p}: {e}"
 status.closed_format = "{name} je nativní soubor aplikace, která nezveřejňuje svůj formát, takže jej TraceDraw nedokáže přečíst. Vyexportujte jej v té aplikaci jako PDF (křivky, text a obrázky zůstanou upravitelné) nebo SVG a otevřete ten soubor." # mt
 status.could_not_open_viewer = "Systémový prohlížeč nelze otevřít"

@@ -4543,6 +4543,7 @@ status.fit_live_angle = "الزاوية: {value}" # mt
 status.corner_tag_distance = "المسافة: {r}" # mt
 status.shape_builder_select = "حدد أولًا الكائنات المتداخلة للبناء بها" # mt
 status.could_not_encode_image = "تعذّر ترميز الصورة: {e}"
+status.cdr_memory = "يتطلب فك ضغط هذا الرسم {need} GiB من الذاكرة. الذاكرة المتاحة {free} GiB. أغلق برامج أخرى ثم حاول مجددًا."
 status.could_not_open = "تعذّر فتح {p}: {e}"
 status.closed_format = "{name} ملف أصلي لتطبيق لا ينشر تنسيقه، لذلك لا يستطيع TraceDraw قراءته. صدّره من ذلك التطبيق بصيغة PDF (تبقى المنحنيات والنصوص والصور قابلة للتحرير) أو SVG ثم افتح ذلك الملف." # mt
 status.could_not_open_viewer = "تعذّر فتح عارض النظام"

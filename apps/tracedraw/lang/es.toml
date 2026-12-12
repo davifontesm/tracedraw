@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Ángulo: {value}" # mt
 status.corner_tag_distance = "Distancia: {r}"
 status.shape_builder_select = "Seleccione antes los objetos superpuestos con que construir"
 status.could_not_encode_image = "No se pudo codificar la imagen: {e}"
+status.cdr_memory = "Descomprimir este dibujo requiere {need} GiB. Hay {free} GiB de memoria disponible. Cierra otros programas y vuelve a intentarlo."
 status.could_not_open = "No se pudo abrir {p}: {e}"
 status.closed_format = "{name} es el archivo nativo de una aplicación que no publica su formato, así que TraceDraw no puede leerlo. Expórtelo desde esa aplicación como PDF (curvas, textos e imágenes siguen editables) o SVG y abra ese archivo." # mt
 status.could_not_open_viewer = "No se pudo abrir el visor del sistema"

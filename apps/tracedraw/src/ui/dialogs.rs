@@ -1746,6 +1746,8 @@ pub enum Dialog {
         version: u16,
     },
     ConfirmClose,
+    /// A drawing could not be read, including from the Welcome Screen.
+    OpenDrawingError(String),
     /// A `.cdr` file refused as damaged (#4332): said plainly, with an
     /// offer to open it anyway, reading what can be read.
     DamagedFile {
@@ -3488,6 +3490,18 @@ pub fn show(app: &mut App, ctx: &Context) {
         }
         Dialog::DocumentProperties(st) => {
             crate::ui::doc_properties::dialog(app, ctx, st, &mut close)
+        }
+        Dialog::OpenDrawingError(message) => {
+            if crate::ui::chrome::message_box(
+                ctx,
+                crate::ui::chrome::MessageIcon::Info,
+                message,
+                &[&tr("dialog.ok")],
+            )
+            .is_some()
+            {
+                close = true;
+            }
         }
         Dialog::DamagedFile { path, reason } => {
             let name = path
@@ -11448,6 +11462,7 @@ pub(crate) mod tests {
             }),
             Dialog::DocumentProperties(Box::default()),
             Dialog::OldCdrVersion { version: 9 },
+            Dialog::OpenDrawingError("Could not open a drawing".into()),
             Dialog::ConfirmClose,
             Dialog::DamagedFile {
                 path: "/nowhere/art.cdr".into(),

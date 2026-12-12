@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Winkel: {value}" # mt
 status.corner_tag_distance = "Abstand: {r}"
 status.shape_builder_select = "Zuerst die überlappenden Objekte auswählen"
 status.could_not_encode_image = "Bild konnte nicht kodiert werden: {e}"
+status.cdr_memory = "Das Entpacken dieser Zeichnung benötigt {need} GiB. Verfügbar sind {free} GiB. Schließen Sie andere Programme und versuchen Sie es erneut."
 status.could_not_open = "{p} konnte nicht geöffnet werden: {e}"
 status.closed_format = "{name} ist die native Datei einer Anwendung, die ihr Format nicht veröffentlicht; TraceDraw kann sie daher nicht lesen. Exportieren Sie sie in dieser Anwendung als PDF (Kurven, Text und Bilder bleiben bearbeitbar) oder SVG und öffnen Sie diese Datei." # mt
 status.could_not_open_viewer = "Der Systembetrachter konnte nicht geöffnet werden"

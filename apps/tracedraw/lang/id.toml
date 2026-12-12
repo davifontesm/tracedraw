@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Sudut: {value}" # mt
 status.corner_tag_distance = "Jarak: {r}" # mt
 status.shape_builder_select = "Pilih terlebih dahulu objek-objek yang tumpang tindih untuk dibentuk" # mt
 status.could_not_encode_image = "Tidak dapat mengenkode gambar: {e}"
+status.cdr_memory = "Mengurai gambar ini memerlukan memori {need} GiB. Memori yang tersedia {free} GiB. Tutup program lain lalu coba lagi."
 status.could_not_open = "Tidak dapat membuka {p}: {e}"
 status.closed_format = "{name} adalah berkas asli aplikasi yang tidak menerbitkan formatnya, jadi TraceDraw tidak dapat membacanya. Ekspor dari aplikasi itu sebagai PDF (kurva, teks, dan gambar tetap dapat diedit) atau SVG, lalu buka berkas itu." # mt
 status.could_not_open_viewer = "Tidak dapat membuka penampil sistem"

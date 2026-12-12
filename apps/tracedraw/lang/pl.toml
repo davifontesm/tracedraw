@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Kąt: {value}" # mt
 status.corner_tag_distance = "Odległość: {r}" # mt
 status.shape_builder_select = "Najpierw zaznacz nakładające się obiekty do budowania" # mt
 status.could_not_encode_image = "Nie udało się zakodować obrazu: {e}"
+status.cdr_memory = "Rozpakowanie tego rysunku wymaga {need} GiB pamięci. Dostępna pamięć to {free} GiB. Zamknij inne programy i spróbuj ponownie."
 status.could_not_open = "Nie udało się otworzyć {p}: {e}"
 status.closed_format = "{name} to natywny plik aplikacji, która nie publikuje swojego formatu, więc TraceDraw nie może go odczytać. Wyeksportuj go w tej aplikacji jako PDF (krzywe, tekst i obrazy pozostają edytowalne) lub SVG i otwórz ten plik." # mt
 status.could_not_open_viewer = "Nie udało się otworzyć przeglądarki systemowej"

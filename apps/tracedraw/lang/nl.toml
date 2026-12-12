@@ -4543,6 +4543,7 @@ status.fit_live_angle = "Hoek: {value}" # mt
 status.corner_tag_distance = "Afstand: {r}" # mt
 status.shape_builder_select = "Selecteer eerst de overlappende objecten om mee te bouwen" # mt
 status.could_not_encode_image = "Kan afbeelding niet coderen: {e}"
+status.cdr_memory = "Voor het uitpakken van deze tekening is {need} GiB nodig. Er is {free} GiB geheugen beschikbaar. Sluit andere programma’s en probeer het opnieuw."
 status.could_not_open = "Kan {p} niet openen: {e}"
 status.closed_format = "{name} is het eigen bestand van een toepassing die haar formaat niet publiceert, dus TraceDraw kan het niet lezen. Exporteer het in die toepassing als PDF (curven, tekst en afbeeldingen blijven bewerkbaar) of SVG en open dat bestand." # mt
 status.could_not_open_viewer = "Kan de viewer van het systeem niet openen"

@@ -309,6 +309,19 @@ fn read_pdf(
     }
 }
 
+/// The editor shows the required and available memory in the user's language.
+pub(crate) fn cdr_error_message(error: &tracedraw_cdr::Error) -> String {
+    if let tracedraw_cdr::Error::NeedsMemory { need, free } = error {
+        let gib = |bytes: u64| format!("{:.2}", bytes as f64 / (1u64 << 30) as f64);
+        crate::i18n::trf(
+            "status.cdr_memory",
+            &[("need", &gib(*need)), ("free", &gib(*free))],
+        )
+    } else {
+        error.to_string()
+    }
+}
+
 /// Open a `.cdr` or `.cmx` on a cancellable, seekable reader. Report
 /// available RAM before the CDR reader starts inflating any streams.
 fn read_cdr(
@@ -346,7 +359,7 @@ fn read_cdr(
                 message: e.to_string(),
                 why: why.clone(),
             }),
-            e => Err(e.to_string()),
+            e => Err(cdr_error_message(&e)),
         })
 }
 
