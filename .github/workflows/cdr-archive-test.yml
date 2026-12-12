@@ -20,22 +20,58 @@ jobs:
   reader-tests:
     if: github.repository == 'davifontesm/tracedraw'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.97.0
         with:
           components: clippy
-      - name: Reader tests
-        run: cargo test --locked -p tracedraw-cdr-format -p tracedraw-cdr
-      - name: Reader lint check
-        run: cargo clippy --locked -p tracedraw-cdr-format -p tracedraw-cdr -- -D warnings
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cdr-review-workspace
+      - name: Workspace library and tool tests
+        run: cargo test --locked --workspace --exclude tracedraw
+      - name: Workspace library and tool lint
+        run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+
+  editor-tests:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cdr-review-editor
       - name: Linux libraries for the editor tests
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
-      - name: Desktop opening tests
-        run: cargo test --locked -p tracedraw --lib opening::tests
+      - name: Full desktop editor tests
+        run: cargo test --locked -p tracedraw
+
+  web-check:
+    if: github.repository == 'davifontesm/tracedraw'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Browser fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-liberation fonts-dejavu-core fonts-noto-core
+      - name: Check the browser editor
+        run: cargo check --locked -p tracedraw --target wasm32-unknown-unknown
 
   linux-x86-64:
     if: github.repository == 'davifontesm/tracedraw'
