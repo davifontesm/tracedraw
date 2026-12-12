@@ -35,6 +35,7 @@ jobs:
         run: scripts/visual/window_check.sh target/release/tracedraw
       - name: Check common editing and navigation actions
         run: |
+          export PATH="/usr/bin:$PATH"
           mkdir -p target/debug
           ln -s ../release/tracedraw target/debug/tracedraw
           for scenario in smoke_edit monkey; do

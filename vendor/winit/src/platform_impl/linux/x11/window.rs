@@ -501,9 +501,11 @@ impl UnownedWindow {
                 | xinput::XIEventMask::TOUCH_UPDATE
                 | xinput::XIEventMask::TOUCH_END;
             if xconn.supports_pinch {
-                mask |= xinput::XIEventMask::GESTURE_PINCH_BEGIN
-                    | xinput::XIEventMask::GESTURE_PINCH_UPDATE
-                    | xinput::XIEventMask::GESTURE_PINCH_END;
+                // x11rb exposes the XI 2.4 event opcodes but omits their mask constants.
+                let pinch_mask = (1u32 << xinput::GESTURE_PINCH_BEGIN_EVENT)
+                    | (1u32 << xinput::GESTURE_PINCH_UPDATE_EVENT)
+                    | (1u32 << xinput::GESTURE_PINCH_END_EVENT);
+                mask |= xinput::XIEventMask::from(pinch_mask);
             }
             leap!(xconn.select_xinput_events(window.xwindow, super::ALL_MASTER_DEVICES, mask))
                 .ignore_error();

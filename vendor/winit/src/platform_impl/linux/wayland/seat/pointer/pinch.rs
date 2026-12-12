@@ -21,8 +21,15 @@ impl PointerGestures {
         globals.bind(queue, 1..=1, ()).ok().map(Self)
     }
 
-    pub(crate) fn pinch(&self, pointer: &WlPointer, queue: &QueueHandle<WinitState>) -> PinchGesture {
-        PinchGesture(self.0.get_pinch_gesture(pointer, queue, PinchData::default()))
+    pub(crate) fn pinch(
+        &self,
+        pointer: &WlPointer,
+        queue: &QueueHandle<WinitState>,
+    ) -> PinchGesture {
+        PinchGesture(
+            self.0
+                .get_pinch_gesture(pointer, queue, PinchData::default()),
+        )
     }
 }
 
@@ -49,7 +56,9 @@ impl Dispatch<ZwpPointerGesturePinchV1, PinchData> for WinitState {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Ok(mut gesture) = data.0.lock() else { return };
+        let Ok(mut gesture) = data.0.lock() else {
+            return;
+        };
         match event {
             zwp_pointer_gesture_pinch_v1::Event::Begin { surface, .. } => {
                 let window_id = wayland::make_wid(&surface);
@@ -58,7 +67,7 @@ impl Dispatch<ZwpPointerGesturePinchV1, PinchData> for WinitState {
                     scale.begin();
                     (window_id, scale)
                 });
-            },
+            }
             zwp_pointer_gesture_pinch_v1::Event::Update { scale, .. } => {
                 if let Some((window_id, pinch)) = gesture.as_mut() {
                     if let Some(delta) = pinch.update(scale) {
@@ -74,10 +83,10 @@ impl Dispatch<ZwpPointerGesturePinchV1, PinchData> for WinitState {
                         );
                     }
                 }
-            },
+            }
             zwp_pointer_gesture_pinch_v1::Event::End { .. } => {
                 *gesture = None;
-            },
+            }
             _ => (),
         }
     }
