@@ -1,0 +1,94 @@
+name: RGB8 PNG decoder validation
+
+on:
+  push:
+    branches: [test/png-rgb8-6279]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rgb8-png-decoder-validation
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rgb8-png-tests
+      - name: Renderer tests and Clippy
+        run: |
+          cargo test --locked -p tracedraw-render
+          cargo clippy --locked -p tracedraw-render --lib -- -D warnings
+      - name: Browser target
+        run: cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+
+  before-after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rgb8-png-benchmark
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Build before and after with the same optimized profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          cp .github/ci/png_rgb8_{measure.rs,instrument.py} "$RUNNER_TEMP/"
+          build() {
+            local label="$1" revision="$2"
+            git switch --detach "$revision"
+            cargo test --release --locked -p tracedraw --lib --no-run --message-format=json > "$RUNNER_TEMP/$label-app.json"
+            python3 "$RUNNER_TEMP/png_rgb8_instrument.py" "$RUNNER_TEMP/png_rgb8_measure.rs"
+            cargo test --release --locked -p tracedraw-render --lib --no-run --message-format=json > "$RUNNER_TEMP/$label-render.json"
+            for target in app render; do
+              executable=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/$label-$target.json")
+              test -x "$executable"
+              cp "$executable" "$RUNNER_TEMP/$label-$target"
+            done
+            git restore crates/render/src/image_cache.rs
+          }
+          build before "$base"
+          build after "$patch"
+      - name: Compare decoded and rendered pixels and measure times
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PNG_BENCH_FIXTURE="$RUNNER_TEMP/opaque-rgb.png"
+          for trial in 1 2 3 4 5; do
+            order=(before after)
+            if (( trial % 2 == 0 )); then
+              order=(after before)
+            fi
+            for label in "${order[@]}"; do
+              echo "$label trial $trial"
+              PNG_BENCH_FRAME="$RUNNER_TEMP/$label.rgba" "$RUNNER_TEMP/$label-render" --exact image_cache::rgb8_benchmark::cold_rgb8_png_benchmark --nocapture
+              FRAME_N=2500 "$RUNNER_TEMP/$label-app" --exact pick_drag_tests::frame_times_on_a_heavy_page --ignored --nocapture
+            done
+            cmp "$RUNNER_TEMP/before.rgba" "$RUNNER_TEMP/after.rgba"
+            echo "Rendered RGBA matches before and after in trial $trial."
+          done
