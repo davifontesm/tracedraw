@@ -45,6 +45,8 @@ jobs:
         run: cargo test --locked -p tracedraw-io --lib scratch_stream::tests -- --nocapture
       - name: Compare the disk-backed and in-memory CDR readers
         run: cargo test --locked -p tracedraw-cli --test cdr_disk_streams -- --nocapture
+      - name: Check CDR spot colours and palette
+        run: cargo test --locked -p tracedraw-cdr --lib spot
       - name: Open a CDR with over 4 GiB of expanded streams in the CLI
         run: cargo test --locked -p tracedraw-cli --test cdr_disk_streams -- --ignored --nocapture
       - name: Lint the native reader and CLI
