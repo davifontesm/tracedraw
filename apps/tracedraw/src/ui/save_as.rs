@@ -1544,70 +1544,15 @@ fn entry_icon(ui: &mut Ui, folder: bool) {
     }
 }
 
-/// A one-line field for a file name in any script (d#2122). The UI
-/// toolkit lays the letters out in the order they were typed, so a Hebrew
-/// or Arabic name would read with its words left to right; while the
-/// field is not being typed in, it shows the name as it reads (the words
-/// from right to left), and a name that begins with such a letter sits at
-/// the field's right edge.
-pub fn name_edit(ui: &mut Ui, text: &mut String, id: egui::Id, width: f32) -> egui::Response {
-    name_edit_in(ui, text, id, width, None)
+/// A one-line field for a file name in any script.
+fn name_edit(ui: &mut Ui, text: &mut String, id: egui::Id, width: f32) -> egui::Response {
+    super::name_field::edit(ui, text, id, width)
 }
 
 /// [`name_edit`] filling `rect`, as the other fields of a drawn dialog
 /// (the New Document name, #3885).
 pub fn name_edit_at(ui: &mut Ui, rect: egui::Rect, text: &mut String, id: egui::Id) -> egui::Response {
-    name_edit_in(ui, text, id, rect.width(), Some(rect))
-}
-
-fn name_edit_in(
-    ui: &mut Ui,
-    text: &mut String,
-    id: egui::Id,
-    width: f32,
-    rect: Option<egui::Rect>,
-) -> egui::Response {
-    let typing = ui.memory(|m| m.has_focus(id));
-    let seen = if typing {
-        None
-    } else {
-        tracedraw_text::seen_order(text)
-    };
-    let rtl = begins_right_to_left(text);
-    let font = egui::FontSelection::default().resolve(ui.style());
-    let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
-        let shown = seen.clone().unwrap_or_else(|| buf.as_str().to_string());
-        let color = ui
-            .visuals()
-            .override_text_color
-            .unwrap_or_else(|| ui.visuals().widgets.inactive.text_color());
-        let mut job = egui::text::LayoutJob::simple_singleline(shown, font.clone(), color);
-        job.wrap.max_width = wrap;
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
-    let mut edit = egui::TextEdit::singleline(text).id(id).desired_width(width);
-    if rtl {
-        edit = edit.horizontal_align(egui::Align::RIGHT);
-    }
-    if seen.is_some() {
-        edit = edit.layouter(&mut layouter);
-    }
-    match rect {
-        Some(rect) => ui.put(
-            rect,
-            edit.vertical_align(egui::Align::Center)
-                .margin(egui::Margin::symmetric(4, 0))
-                .min_size(rect.size()),
-        ),
-        None => ui.add(edit),
-    }
-}
-
-/// Whether the first letter of `text` is written right to left.
-fn begins_right_to_left(text: &str) -> bool {
-    text.chars()
-        .find(|c| c.is_alphabetic())
-        .is_some_and(|c| tracedraw_text::seen_order(&c.to_string()).is_some())
+    super::name_field::edit_at(ui, rect, text, id)
 }
 
 /// File name, type, version and the document's properties.
@@ -1621,22 +1566,6 @@ fn fields(ui: &mut Ui, st: &mut SaveAsState) {
             st.note = None;
         }
         ui.end_row();
-        // While a right-to-left name is typed, the field keeps the letters
-        // in typed order; the line under it shows how the name reads.
-        let seen = name
-            .has_focus()
-            .then(|| tracedraw_text::seen_order(&st.name))
-            .flatten();
-        if let Some(seen) = seen {
-            ui.label("");
-            ui.horizontal(|ui| {
-                ui.set_width(WIDTH - 140.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(seen);
-                });
-            });
-            ui.end_row();
-        }
         row_label(ui, &tr("dialog.save_as_type"));
         let mut cdr = st.cdr;
         if combo(
@@ -1993,7 +1922,9 @@ mod tests {
         let painted = |app: &mut App, events: Vec<egui::Event>| {
             fn walk(s: &egui::Shape, out: &mut Vec<String>) {
                 match s {
-                    egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                    egui::Shape::Text(t) if t.fallback_color != egui::Color32::TRANSPARENT => {
+                        out.push(t.galley.text().to_string());
+                    }
                     egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
                     _ => {}
                 }
@@ -2025,18 +1956,26 @@ mod tests {
             "tdraw.\u{5DF}\u{5E9}\u{5D9} \u{5E5}\u{5D1}\u{5D5}\u{5E7}"
         );
         assert!(texts.iter().any(|t| *t == old_reads), "{texts:?}");
-        // Typed in: the letters stay in typed order in the field, and the
-        // line under it shows how the name reads.
+        // The name reads the same way inside the active edit field.
+        state(&mut app).name.clear();
         ctx.memory_mut(|m| m.request_focus(egui::Id::new("save_as_name")));
         painted(&mut app, Vec::new());
+        for word in typed.split_inclusive(' ') {
+            let texts = painted(&mut app, vec![egui::Event::Text(word.to_string())]);
+            let name = &state(&mut app).name;
+            let shown = tracedraw_text::seen_order(name).expect("Hebrew");
+            assert!(texts.iter().any(|t| t == &shown), "{texts:?}");
+        }
         let texts = painted(&mut app, Vec::new());
-        assert!(texts.iter().any(|t| t == typed), "{texts:?}");
         assert!(texts.iter().any(|t| t == reads), "{texts:?}");
+        assert!(!texts.iter().any(|t| t == typed), "{texts:?}");
         // The name saved is the typed one.
         let st = state(&mut app);
         assert_eq!(st.file_name(), format!("{typed}.tdraw"));
-        assert!(begins_right_to_left(typed));
-        assert!(!begins_right_to_left("logo \u{5D0}"));
+        assert!(tracedraw_text::begins_right_to_left(typed));
+        assert!(!tracedraw_text::begins_right_to_left(
+            "logo \u{5D0}"
+        ));
     }
 
     /// #3885: the New Document name field reads a Hebrew name right to
