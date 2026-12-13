@@ -10,7 +10,7 @@ use crate::color_styles::{self as cs, Change};
 use crate::i18n::{tr, trf};
 use crate::theme::Tokens;
 use crate::ui::tips::{keyed, pair, RichTip};
-use egui::{Color32, Sense, Ui};
+use egui::{Color32, Pos2, Rect, Response, Sense, Ui, Vec2};
 use tracedraw_core::{Color, ColorStyle, Command};
 
 fn dim(ui: &mut Ui, text: String) {
@@ -45,8 +45,9 @@ struct Adjust {
     hue: f64,
     sat: f64,
     bright: f64,
-    /// Degrees the wheel turned so far.
-    turn: f64,
+    slider_origin: HsbOffset,
+    wheel_offset: HsbOffset,
+    wheel_drag: Option<WheelDrag>,
     /// The picked colours when the sliders started: every change is
     /// worked out from them (#6023).
     origin: Vec<Color>,
@@ -495,91 +496,256 @@ fn adjust(app: &mut App, ui: &mut Ui) {
         };
     }
     ui.strong(tr("docker.cs_adjust"));
-    ui.horizontal(|ui| {
-        let turned = wheel(ui, &styles, &sel);
-        ui.vertical(|ui| {
-            // A harmony picked whole: its rule.
-            let whole: Option<String> = styles[sel[0]].harmony.clone().filter(|h| {
-                let m = cs::members(&styles, h);
-                m.len() == sel.len() && m.iter().all(|i| sel.contains(i))
-            });
-            if let Some(h) = &whole {
-                let mut rule = None;
-                egui::ComboBox::from_id_salt("cs_rule")
-                    .selected_text(tr("docker.cs_rule"))
-                    .show_ui(ui, |ui| {
-                        for r in crate::palette::Harmony::ALL {
-                            if ui
-                                .selectable_label(false, tr(r.key()))
-                                .rich_tip_with(|| {
-                                    format!("{}\n{}", tr(r.key()), tr(&format!("{}_desc", r.key())))
-                                })
-                                .clicked()
-                            {
-                                rule = Some(r);
-                            }
-                        }
-                    })
-                    .response
-                    .rich_tip(keyed("docker.cs_rule"));
-                if let Some(r) = rule {
-                    app.change_color_styles(cs::set_rule(&styles, h, r));
-                    app.color_styles_sel = cs::members(&app.doc().color_styles, h);
+    let wheel = wheel_response(ui);
+    let wheel_started = wheel.drag_started_by(egui::PointerButton::Primary);
+    if wheel_started {
+        if let Some(pos) = ui.input(|i| i.pointer.press_origin()) {
+            let center = wheel.rect.center();
+            let radius = wheel_radius(wheel.rect);
+            let hit = sel
+                .iter()
+                .map(|&i| marker(center, radius, styles[i].color))
+                .filter(|at| at.distance_sq(pos) <= MARKER_HIT_RADIUS.powi(2))
+                .min_by(|a, b| a.distance_sq(pos).total_cmp(&b.distance_sq(pos)));
+            a.wheel_drag = Some(WheelDrag::new(
+                pos,
+                hit.unwrap_or(pos),
+                wheel.rect,
+                wheel_mode(ui),
+            ));
+        }
+    }
+    let mut wheel_changed = false;
+    if let Some(drag) = &mut a.wheel_drag {
+        if let Some(pos) = wheel.interact_pointer_pos() {
+            let before = drag.offset;
+            let offset = drag.update(pos, wheel.rect, wheel_mode(ui));
+            if offset != before {
+                if !drag.moved {
+                    // Start from what is visible, including colors clipped by a previous drag.
+                    a.origin.clone_from(&a.last);
+                    a.slider_origin = HsbOffset {
+                        hue: a.hue,
+                        saturation: a.sat / 100.0,
+                        brightness: a.bright / 100.0,
+                    };
+                    drag.moved = true;
                 }
+                a.wheel_offset = offset;
+                wheel_changed = true;
             }
-            let slider =
-                |ui: &mut Ui, v: &mut f64, range: std::ops::RangeInclusive<f64>, key: &str| {
-                    let before = *v;
-                    let r = ui
-                        .add(egui::Slider::new(v, range).text(tr(key)))
-                        .rich_tip(keyed(key));
-                    (r, *v - before)
-                };
-            let (rh, dh) = slider(ui, &mut a.hue, -180.0..=180.0, "docker.cs_hue");
-            let (rs, ds) = slider(ui, &mut a.sat, -100.0..=100.0, "docker.cs_saturation");
-            let (rb, db) = slider(ui, &mut a.bright, -100.0..=100.0, "docker.cs_brightness");
-            let started = rh.drag_started() || rs.drag_started() || rb.drag_started();
-            let stopped = rh.drag_stopped() || rs.drag_stopped() || rb.drag_stopped();
-            let dh = dh + turned.map_or(0.0, |t| t.0);
-            if turned.is_some_and(|t| t.1) || started {
-                a.mark = Some(app.engine.begin_group());
-            }
-            if let Some(t) = turned {
-                a.turn += t.0;
-            }
-            if dh != 0.0 || ds != 0.0 || db != 0.0 {
-                let c = cs::adjust_from(
-                    &styles,
-                    &sel,
-                    &a.origin,
-                    a.hue + a.turn,
-                    a.sat / 100.0,
-                    a.bright / 100.0,
-                );
-                app.change_color_styles(c);
-                let st = &app.doc().color_styles;
-                a.last = sel.iter().filter_map(|&i| st.get(i).map(|s| s.color)).collect();
-            }
-            if turned.is_some_and(|t| t.2) || stopped {
-                if let Some(mark) = a.mark.take() {
-                    app.engine.end_group(mark, "Color Styles");
-                }
-            }
-        });
+        }
+    }
+    let wheel_stopped = !wheel.dragged() && a.wheel_drag.take().is_some();
+    // A harmony picked whole: its rule.
+    let whole: Option<String> = styles[sel[0]].harmony.clone().filter(|h| {
+        let m = cs::members(&styles, h);
+        m.len() == sel.len() && m.iter().all(|i| sel.contains(i))
     });
+    if let Some(h) = &whole {
+        let mut rule = None;
+        egui::ComboBox::from_id_salt("cs_rule")
+            .selected_text(tr("docker.cs_rule"))
+            .show_ui(ui, |ui| {
+                for r in crate::palette::Harmony::ALL {
+                    if ui
+                        .selectable_label(false, tr(r.key()))
+                        .rich_tip_with(|| {
+                            format!("{}\n{}", tr(r.key()), tr(&format!("{}_desc", r.key())))
+                        })
+                        .clicked()
+                    {
+                        rule = Some(r);
+                    }
+                }
+            })
+            .response
+            .rich_tip(keyed("docker.cs_rule"));
+        if let Some(r) = rule {
+            app.change_color_styles(cs::set_rule(&styles, h, r));
+            app.color_styles_sel = cs::members(&app.doc().color_styles, h);
+        }
+    }
+    let slider = |ui: &mut Ui, v: &mut f64, range: std::ops::RangeInclusive<f64>, key: &str| {
+        let before = *v;
+        let r = ui
+            .add(egui::Slider::new(v, range).text(tr(key)))
+            .rich_tip(keyed(key));
+        (r, *v != before)
+    };
+    let (rh, dh) = slider(ui, &mut a.hue, -180.0..=180.0, "docker.cs_hue");
+    let (rs, ds) = slider(ui, &mut a.sat, -100.0..=100.0, "docker.cs_saturation");
+    let (rb, db) = slider(ui, &mut a.bright, -100.0..=100.0, "docker.cs_brightness");
+    if wheel_started || rh.drag_started() || rs.drag_started() || rb.drag_started() {
+        a.mark = Some(app.engine.begin_group());
+    }
+    if dh || ds || db || wheel_changed {
+        let c = cs::adjust_from(
+            &styles,
+            &sel,
+            &a.origin,
+            a.hue - a.slider_origin.hue + a.wheel_offset.hue,
+            a.sat / 100.0 - a.slider_origin.saturation + a.wheel_offset.saturation,
+            a.bright / 100.0 - a.slider_origin.brightness + a.wheel_offset.brightness,
+        );
+        app.change_color_styles(c);
+        let st = &app.doc().color_styles;
+        a.last = sel
+            .iter()
+            .filter_map(|&i| st.get(i).map(|s| s.color))
+            .collect();
+    }
+    if wheel_stopped || rh.drag_stopped() || rs.drag_stopped() || rb.drag_stopped() {
+        if let Some(mark) = a.mark.take() {
+            app.engine.end_group(mark, "Color Styles");
+        }
+    }
+    paint_wheel(
+        ui,
+        wheel.rect,
+        &app.doc().color_styles,
+        &app.color_styles_sel,
+    );
     ui.data_mut(|d| d.insert_temp(adjust_id(), a));
 }
 
-/// The hue wheel with a dot for each picked colour; dragging turns them
-/// all round it. Returns the degrees turned this frame, and whether the
-/// drag started or stopped.
-fn wheel(ui: &mut Ui, styles: &[ColorStyle], sel: &[usize]) -> Option<(f64, bool, bool)> {
-    let d = 96.0;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(d, d), Sense::drag());
-    let resp = resp.rich_tip(keyed("docker.cs_wheel"));
+const MARKER_HIT_RADIUS: f32 = 8.0;
+const INNER_SATURATION_RADIUS: f32 = 0.2;
+const SATURATION_SPAN: f32 = 1.0 - INNER_SATURATION_RADIUS;
+
+fn wheel_response(ui: &mut Ui) -> Response {
+    // A row above the wheel can extend past the visible edge of the docker.
+    let visible = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+    let width = visible.width().max(0.0);
+    let diameter = width.min(260.0);
+    let (_, space) = ui.allocate_space(egui::vec2(width, diameter));
+    let id = ui.make_persistent_id("harmony_wheel");
+    let center = egui::pos2(visible.center().x, space.center().y);
+    let rect = Rect::from_center_size(center, Vec2::splat(diameter));
+    ui.interact(rect, id, Sense::drag())
+        .rich_tip(keyed("docker.cs_wheel"))
+}
+
+fn wheel_radius(rect: Rect) -> f32 {
+    (rect.width() * 0.5 - MARKER_HIT_RADIUS).max(1.0)
+}
+
+fn marker(center: Pos2, radius: f32, color: Color) -> Pos2 {
+    let (hue, saturation, _) = color.to_hsb();
+    let angle = (hue as f32).to_radians();
+    let distance = radius * (INNER_SATURATION_RADIUS + SATURATION_SPAN * saturation as f32);
+    center + egui::vec2(angle.cos(), -angle.sin()) * distance
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct HsbOffset {
+    hue: f64,
+    saturation: f64,
+    brightness: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WheelMode {
+    Free,
+    Saturation,
+    Brightness,
+}
+
+fn wheel_mode(ui: &Ui) -> WheelMode {
+    let mods = ui.input(|i| i.modifiers);
+    if mods.shift {
+        WheelMode::Brightness
+    } else if mods.ctrl {
+        WheelMode::Saturation
+    } else {
+        WheelMode::Free
+    }
+}
+
+#[derive(Clone, Copy)]
+struct WheelPoint {
+    hue: f64,
+    saturation: f64,
+    height: f64,
+}
+
+impl WheelPoint {
+    fn from_vector(v: Vec2, radius: f32, last_hue: f64) -> Self {
+        let distance = v.length();
+        Self {
+            hue: if distance > f32::EPSILON {
+                f64::from((-v.y).atan2(v.x).to_degrees())
+            } else {
+                last_hue
+            },
+            saturation: f64::from(
+                ((distance / radius - INNER_SATURATION_RADIUS) / SATURATION_SPAN).clamp(0.0, 1.0),
+            ),
+            height: f64::from(-v.y / radius),
+        }
+    }
+}
+
+/// Each segment of a drag uses one origin. Switching modifiers starts a
+/// segment at the previous pointer position with the offsets already applied.
+#[derive(Clone)]
+struct WheelDrag {
+    press: Pos2,
+    grabbed: Vec2,
+    start: WheelPoint,
+    last: WheelPoint,
+    base: HsbOffset,
+    offset: HsbOffset,
+    mode: WheelMode,
+    moved: bool,
+}
+
+impl WheelDrag {
+    fn new(pointer: Pos2, dot: Pos2, rect: Rect, mode: WheelMode) -> Self {
+        let grabbed = dot - rect.center();
+        let point = WheelPoint::from_vector(grabbed, wheel_radius(rect), 0.0);
+        Self {
+            press: pointer,
+            grabbed,
+            start: point,
+            last: point,
+            base: HsbOffset::default(),
+            offset: HsbOffset::default(),
+            mode,
+            moved: false,
+        }
+    }
+
+    fn update(&mut self, pointer: Pos2, rect: Rect, mode: WheelMode) -> HsbOffset {
+        let point = WheelPoint::from_vector(
+            self.grabbed + (pointer - self.press),
+            wheel_radius(rect),
+            self.last.hue,
+        );
+        if mode != self.mode {
+            self.mode = mode;
+            self.start = self.last;
+            self.base = self.offset;
+        }
+        let mut offset = self.base;
+        match self.mode {
+            WheelMode::Free => {
+                offset.hue += point.hue - self.start.hue;
+                offset.saturation += point.saturation - self.start.saturation;
+            }
+            WheelMode::Saturation => offset.saturation += point.saturation - self.start.saturation,
+            WheelMode::Brightness => offset.brightness += point.height - self.start.height,
+        }
+        self.last = point;
+        self.offset = offset;
+        offset
+    }
+}
+
+fn paint_wheel(ui: &Ui, rect: Rect, styles: &[ColorStyle], sel: &[usize]) {
     let p = ui.painter();
     let c = rect.center();
-    let r = d * 0.5 - 2.0;
+    let r = wheel_radius(rect);
     // The ring of hues.
     let n = 72;
     for k in 0..n {
@@ -594,36 +760,12 @@ fn wheel(ui: &mut Ui, styles: &[ColorStyle], sel: &[usize]) -> Option<(f64, bool
         ));
     }
     for &i in sel {
-        let (h, s, _) = styles[i].color.to_hsb();
-        let a = (h as f32).to_radians();
-        let rr = r * (0.2 + 0.8 * s as f32);
-        let at = c + egui::vec2(a.cos(), -a.sin()) * rr;
+        let at = marker(c, r, styles[i].color);
         p.line_segment([c, at], egui::Stroke::new(1.0, Tokens::text_dim()));
         p.circle_filled(at, 5.0, c32(styles[i].color));
         p.circle_stroke(at, 5.0, egui::Stroke::new(1.5, Color32::WHITE));
         p.circle_stroke(at, 6.5, egui::Stroke::new(1.0, Color32::BLACK));
     }
-    if !resp.dragged() && !resp.drag_started() && !resp.drag_stopped() {
-        return None;
-    }
-    let angle = |pos: egui::Pos2| {
-        let v = pos - c;
-        (-v.y).atan2(v.x).to_degrees() as f64
-    };
-    let turned = match ui.input(|i| i.pointer.interact_pos()) {
-        Some(now) => {
-            let before = now - resp.drag_delta();
-            let mut t = angle(now) - angle(before);
-            if t > 180.0 {
-                t -= 360.0;
-            } else if t < -180.0 {
-                t += 360.0;
-            }
-            t
-        }
-        None => 0.0,
-    };
-    Some((turned, resp.drag_started(), resp.drag_stopped()))
 }
 
 /// New gradient: shades of the first picked style (or the Color panel's
@@ -744,6 +886,147 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |ui| show(app, ui));
         out.textures_delta.clear();
+    }
+
+    fn adjust_frame(
+        ctx: &egui::Context,
+        app: &mut App,
+        modifiers: egui::Modifiers,
+        events: Vec<egui::Event>,
+    ) -> Rect {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0))),
+            events: std::iter::once(egui::Event::ModifiersChanged(modifiers))
+                .chain(events)
+                .collect(),
+            ..Default::default()
+        };
+        let mut wheel_id = None;
+        ctx.run_ui(input, |ui| {
+            ui.set_width(360.0);
+            wheel_id = Some(ui.make_persistent_id("harmony_wheel"));
+            adjust(app, ui);
+        })
+        .textures_delta
+        .clear();
+        ctx.read_response(wheel_id.unwrap()).unwrap().rect
+    }
+
+    fn pointer_button(pos: Pos2, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        }
+    }
+
+    fn harmony_styles() -> Vec<ColorStyle> {
+        [(0.0, 0.45, 0.5), (120.0, 0.6, 0.6), (240.0, 0.65, 0.7)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (hue, saturation, brightness))| ColorStyle {
+                name: format!("Style {i}"),
+                color: Color::from_hsb(hue, saturation, brightness),
+                harmony: (i < 2).then(|| "Harmony".to_string()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn harmony_wheel_scales_and_centers_in_the_visible_panel() {
+        for (width, diameter) in [(190.0, 190.0), (360.0, 260.0)] {
+            let ctx = crate::theme::ui_context();
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                // An earlier row may have made the layout wider than what can be shown.
+                ui.set_width(400.0);
+                let clip = Rect::from_min_size(ui.min_rect().min, egui::vec2(width, 600.0));
+                ui.set_clip_rect(clip);
+                let wheel = wheel_response(ui).rect;
+                assert!(
+                    (wheel.width() - diameter).abs() < 0.1,
+                    "{clip:?}, {wheel:?}"
+                );
+                assert!((wheel.center().x - clip.center().x).abs() < 0.1);
+            })
+            .textures_delta
+            .clear();
+        }
+    }
+
+    #[test]
+    fn harmony_wheel_drag_changes_the_selected_styles_in_one_undo_step() {
+        for (mods, hue, sat, bright) in [
+            (egui::Modifiers::NONE, 30.0, -0.2, 0.0),
+            (egui::Modifiers::CTRL, 0.0, -0.2, 0.0),
+            (egui::Modifiers::SHIFT, 0.0, 0.0, 0.2),
+        ] {
+            let mut app = App::headless();
+            let styles = harmony_styles();
+            app.run(Command::SetColorStyles {
+                styles: styles.clone(),
+            });
+            app.color_styles_sel = vec![0, 1];
+            let ctx = crate::theme::ui_context();
+            let frame = |app: &mut App, events| adjust_frame(&ctx, app, mods, events);
+            let wheel = frame(&mut app, vec![]);
+            let center = wheel.center();
+            let radius = wheel_radius(wheel);
+            let color = styles[0].color;
+            let (h, s, b) = color.to_hsb();
+            let dot = marker(center, radius, color);
+            let grab = egui::vec2(2.0, 3.0);
+            let press = dot + grab;
+            let end = if mods.shift {
+                press - egui::vec2(0.1 * radius, 0.2 * radius)
+            } else {
+                marker(center, radius, Color::from_hsb(h + 30.0, s - 0.2, b)) + grab
+            };
+            let undo_before = app.engine.undo_len();
+            frame(&mut app, vec![egui::Event::PointerMoved(press)]);
+            frame(&mut app, vec![pointer_button(press, true, mods)]);
+            assert_eq!(app.doc().color_styles, styles);
+
+            for t in [0.5, 1.0, 0.0, 1.0] {
+                let pos = press + (end - press) * t;
+                frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+                if t == 0.0 {
+                    assert_eq!(app.doc().color_styles, styles);
+                }
+            }
+            frame(&mut app, vec![pointer_button(end, false, mods)]);
+            assert_eq!(app.doc().color_styles[2], styles[2]);
+            for (original, changed) in styles[..2].iter().zip(&app.doc().color_styles[..2]) {
+                let (h0, s0, b0) = original.color.to_hsb();
+                let (h1, s1, b1) = changed.color.to_hsb();
+                assert!((h1 - h0 - hue).abs() < 0.001, "{mods:?}: hue {h0} -> {h1}");
+                assert!(
+                    (s1 - s0 - sat).abs() < 0.001,
+                    "{mods:?}: saturation {s0} -> {s1}"
+                );
+                assert!(
+                    (b1 - b0 - bright).abs() < 0.001,
+                    "{mods:?}: brightness {b0} -> {b1}"
+                );
+            }
+            assert_eq!(app.engine.undo_len(), undo_before + 1);
+            app.undo();
+            assert_eq!(app.doc().color_styles, styles);
+        }
+    }
+
+    #[test]
+    fn harmony_wheel_switching_modifiers_preserves_the_current_offsets() {
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(216.0));
+        let press = rect.center() + egui::vec2(50.0, 0.0);
+        let mut drag = WheelDrag::new(press, press, rect, WheelMode::Free);
+        let pos = press + egui::vec2(0.0, -30.0);
+        let free = drag.update(pos, rect, WheelMode::Free);
+        assert_eq!(drag.update(pos, rect, WheelMode::Saturation), free);
+        let sat = drag.update(pos + egui::vec2(10.0, 0.0), rect, WheelMode::Saturation);
+        assert_eq!(sat.hue, free.hue);
+        assert!(sat.saturation > free.saturation);
+        assert_eq!(sat.brightness, free.brightness);
     }
 
     /// The panel draws its views, a harmony picked whole (with its rule

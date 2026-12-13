@@ -40,12 +40,15 @@ the others are deleted and their colours map to its colour), Make harmony
 first was), Leave harmony, Select objects (objects of the active page, on
 visible unlocked layers, using any picked colour at any depth), Delete.
 
-Change together: a hue wheel with a dot per picked style (angle = hue,
-distance = saturation); dragging round it turns every picked colour by the
-angle the pointer turned. Hue (-180 to 180 degrees), Saturation and
-Brightness (-100 to 100, added to each colour's HSB values, clamped) move
-them all. A CMYK or grey style stays in its model. A drag of the wheel or
-of a slider is one undo step (the engine's step group).
+The harmony wheel grows with the docker width up to 260 interface points.
+Each picked style has a dot whose angle represents hue and whose distance
+from the center represents saturation. Drag a dot to change both for all
+picked styles. Hold Ctrl and drag toward or away from the center to change
+only saturation. Hold Shift and drag up to brighten or down to darken.
+The rule and sliders are below the wheel. Hue (-180 to 180 degrees),
+Saturation and Brightness (-100 to 100) add to the picked colors' HSB
+values, clamped to range. A CMYK or grey style stays in its model.
+Each wheel or slider drag is one undo step.
 
 Harmony rule (shown when exactly one whole harmony is picked): the
 harmony is worked out again from its first colour by the rule (Analogous,
