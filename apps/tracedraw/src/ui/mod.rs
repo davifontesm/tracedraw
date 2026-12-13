@@ -124,6 +124,7 @@ pub mod publish_pdf;
 pub mod recolor;
 pub mod replace_color;
 pub mod rulers;
+mod name_field;
 pub mod save_as;
 pub mod screen_margins;
 pub mod select_same_docker;

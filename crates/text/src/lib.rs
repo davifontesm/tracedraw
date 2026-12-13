@@ -1888,6 +1888,61 @@ pub fn seen_order(text: &str) -> Option<String> {
     seen_units(text, false)
 }
 
+/// A displayed character and the location and direction of its source
+/// character. The index counts characters in the original string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeenChar {
+    pub ch: char,
+    pub index: usize,
+    pub rtl: bool,
+}
+
+/// Like [`seen_order`], keeping each character's original index so an editor
+/// can use the display order for its caret and the original order for edits.
+pub fn seen_chars(text: &str) -> Option<Vec<SeenChar>> {
+    if !text.chars().any(right_to_left) {
+        return None;
+    }
+    use unicode_bidi::{BidiInfo, Level};
+    let info = BidiInfo::new(text, None);
+    let chars: Vec<_> = text.char_indices().collect();
+    let mut levels: Vec<_> = chars
+        .iter()
+        .map(|(byte, _)| info.levels.get(*byte).copied().unwrap_or_else(Level::ltr))
+        .collect();
+    let base = if begins_right_to_left(text) {
+        Level::rtl()
+    } else {
+        Level::ltr()
+    };
+    // Trailing spaces belong to the line's base direction, as in seen_order.
+    for ((_, ch), level) in chars.iter().zip(levels.iter_mut()).rev() {
+        if !ch.is_whitespace() {
+            break;
+        }
+        *level = base;
+    }
+    Some(
+        BidiInfo::reorder_visual(&levels)
+            .into_iter()
+            .filter_map(|index| {
+                let ch = chars.get(index)?.1;
+                let rtl = levels.get(index)?.is_rtl();
+                Some(SeenChar {
+                    ch: if rtl { mirror_bracket(ch) } else { ch },
+                    index,
+                    rtl,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Whether the first strong letter sets a right-to-left base direction.
+pub fn begins_right_to_left(text: &str) -> bool {
+    text.chars().find_map(strong_direction) == Some(true)
+}
+
 /// One line of `text` as it is seen, for a toolkit that shapes each run
 /// of right-to-left letters itself (from right to left) but places the
 /// runs from left to right (#5151): the words run from right to left as
