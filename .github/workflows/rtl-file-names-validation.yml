@@ -1,0 +1,162 @@
+name: Right-to-left filename validation
+
+on:
+  push:
+    branches: [test/rtl-file-names-6139]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rtl-file-names-validation
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rtl-file-names-tests
+          cache-on-failure: true
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev fonts-dejavu-core fonts-noto-core
+      - name: Name editing and bidirectional text tests
+        shell: bash
+        run: |
+          cargo test --locked -p tracedraw --lib hebrew
+          cargo test --locked -p tracedraw --lib name_field::tests
+          cargo test --locked -p tracedraw-text --lib
+      - name: Workspace tests
+        if: runner.os == 'Linux'
+        run: cargo test --locked --workspace
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked --workspace
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rtl-file-names-web
+      - run: cargo check --locked --target wasm32-unknown-unknown -p tracedraw
+
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rtl-file-names-visual
+          cache-on-failure: true
+      - name: Native and visual driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb \
+            x11-utils x11-xkb-utils libgl1-mesa-dri libxkbcommon-x11-0 python3-xlib imagemagick \
+            fonts-dejavu-core fonts-noto-core
+      - name: Type a Hebrew filename and save on both revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:/usr/bin:$PATH"
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          cp .github/ci/6139_{instrument.py,file_name_visual.py} "$RUNNER_TEMP/"
+          for label in before after; do
+            revision=$base
+            if [[ $label == after ]]; then revision=$patch; fi
+            git switch --detach "$revision"
+            python3 "$RUNNER_TEMP/6139_instrument.py"
+            cargo build --locked -p tracedraw
+            git restore apps/tracedraw/src/app.rs apps/tracedraw/src/ui/save_as.rs
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/name-shots/$label"
+            mkdir -p "$TRACEDRAW_SHOTS/saved"
+            export TRACE_NAME_FIELD="$TRACEDRAW_SHOTS/field.data"
+            export TRACE_NAME_OUTPUT="$TRACEDRAW_SHOTS/saved"
+            scripts/visual/run.sh "$RUNNER_TEMP/6139_file_name_visual.py"
+            test -f "$TRACEDRAW_SHOTS/passed"
+            ! grep -Ei 'panicked at|APP EXIT' "$TRACEDRAW_SHOTS/app.log"
+          done
+          unset TRACE_NAME_FIELD TRACE_NAME_OUTPUT
+          for check in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/name-shots/$check"
+            MONKEY_SEED=6139 scripts/visual/run.sh "scripts/visual/$check.py" 2>&1 | tee "$RUNNER_TEMP/$check.log"
+            grep -q 'app still running' "$RUNNER_TEMP/$check.log"
+            ! grep -Ei 'DEAD|panic|Traceback' "$RUNNER_TEMP/$check.log" "$TRACEDRAW_SHOTS/app.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hebrew-file-name-before-after
+          path: |
+            ${{ runner.temp }}/name-shots/**/*.png
+            ${{ runner.temp }}/name-shots/**/app.log
+
+  frame-times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rtl-file-names-frame-times
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Compare editor frame times before and after
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          for label in before after; do
+            revision=$base
+            if [[ $label == after ]]; then revision=$patch; fi
+            git switch --detach "$revision"
+            for trial in 1 2 3; do
+              echo "$label trial $trial"
+              FRAME_N=2500 cargo test --locked -p tracedraw --release --lib frame_times_on_a_heavy_page -- --ignored --nocapture
+            done
+          done
