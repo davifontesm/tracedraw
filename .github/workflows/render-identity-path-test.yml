@@ -1,0 +1,93 @@
+name: Identity curve render validation
+
+on:
+  push:
+    branches: [test/render-identity-path-6280]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: identity-render-tests
+      - name: Native renderer tests and Clippy
+        run: |
+          cargo test --locked -p tracedraw-render
+          cargo clippy --locked -p tracedraw-render --lib -- -D warnings
+      - name: Browser target
+        run: cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+
+  before-after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: identity-render-benchmark
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Build both revisions with the same release profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          cp .github/ci/identity_outline_sample.rs "$RUNNER_TEMP/identity_outline_sample.rs"
+          build() {
+            local label="$1" revision="$2"
+            git switch --detach "$revision"
+            cp "$RUNNER_TEMP/identity_outline_sample.rs" crates/render/tests/identity_outline_sample.rs
+            cargo test --release --locked -p tracedraw-render --test identity_outline_sample --no-run --message-format=json > "$RUNNER_TEMP/$label-render.json"
+            cargo test --release --locked -p tracedraw --lib --no-run --message-format=json > "$RUNNER_TEMP/$label-app.json"
+            for target in render app; do
+              executable=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/$label-$target.json")
+              test -x "$executable"
+              cp "$executable" "$RUNNER_TEMP/$label-$target"
+            done
+          }
+          build before "$base"
+          build after "$patch"
+      - name: Compare raw RGBA and measure frame times
+        shell: bash
+        run: |
+          set -euo pipefail
+          for trial in 1 2 3 4 5; do
+            order=(before after)
+            if (( trial % 2 == 0 )); then
+              order=(after before)
+            fi
+            for label in "${order[@]}"; do
+              echo "$label trial $trial"
+              RENDER_SAMPLE_OUTPUT="$RUNNER_TEMP/$label-$trial" "$RUNNER_TEMP/$label-render" --exact compare_identity_curve_frames --nocapture
+              FRAME_N=2500 "$RUNNER_TEMP/$label-app" --exact pick_drag_tests::frame_times_on_a_heavy_page --ignored --nocapture
+            done
+            cmp "$RUNNER_TEMP/before-$trial/full.rgba" "$RUNNER_TEMP/after-$trial/full.rgba"
+            cmp "$RUNNER_TEMP/before-$trial/draft.rgba" "$RUNNER_TEMP/after-$trial/draft.rgba"
+            if cmp -s "$RUNNER_TEMP/after-$trial/full.rgba" "$RUNNER_TEMP/after-$trial/draft.rgba"; then
+              echo "The draft fixture did not exercise simplification"
+              exit 1
+            fi
+            echo "Full and draft RGBA match the baseline byte for byte on trial $trial."
+          done
