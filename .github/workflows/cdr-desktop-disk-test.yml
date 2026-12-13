@@ -2,13 +2,13 @@ name: CDR desktop disk validation
 
 on:
   push:
-    branches: [test/cdr-disk-desktop]
+    branches: [test/cdr-disk-apple-silicon]
 
 permissions:
   contents: read
 
 concurrency:
-  group: cdr-desktop-disk-test
+  group: cdr-disk-apple-silicon
   cancel-in-progress: true
 
 env:
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [ubuntu-latest, windows-2025, macos-15, macos-15-intel]
+        host: [macos-latest]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.97.0
@@ -53,17 +53,3 @@ jobs:
         run: cargo clippy --locked -p tracedraw-io -p tracedraw-cli -- -D warnings
       - name: Check the native editor
         run: cargo check --locked -p tracedraw
-
-  browser:
-    if: github.repository == 'davifontesm/tracedraw'
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.97.0
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: cdr-desktop-disk-web
-      - run: cargo check --locked -p tracedraw --target wasm32-unknown-unknown
