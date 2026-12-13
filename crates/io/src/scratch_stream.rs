@@ -123,7 +123,7 @@ fn scratch_path(dir: &Path) -> io::Result<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn private_file(dir: &Path) -> io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
     let path = scratch_path(dir)?;
     // The creating descriptor keeps access. The name has no read or write
@@ -132,9 +132,12 @@ fn private_file(dir: &Path) -> io::Result<File> {
         .read(true)
         .write(true)
         .create_new(true)
-        .mode(0)
+        .mode(0o000)
         .open(&path)?;
     std::fs::remove_file(path)?;
+    if file.metadata()?.nlink() != 0 {
+        return Err(io::Error::other("the drawing scratch file still has a name"));
+    }
     Ok(file)
 }
 
