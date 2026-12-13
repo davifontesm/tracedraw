@@ -508,6 +508,14 @@ fn finish_open<R: Read + Seek>(
     mut archive: Option<&mut ZipArchive<R>>,
 ) -> Result<(tracedraw_core::Document, ParseReport, RawTable)> {
     let riff = Arc::new(riff);
+    // Spot colours of libraries the style strings name in full (#5893).
+    let mut named_spots = Default::default();
+    if version.0 >= 16 {
+        spot::named_library_colours(&riff, &mut named_spots);
+        for stream in &externals {
+            spot::named_library_colours(stream, &mut named_spots);
+        }
+    }
     let root = riff::parse_with_buffers(&riff, externals, version.0)?;
     let cmyk_profile = archive.as_deref_mut().and_then(container::zip_cmyk_profile);
     let mut member = |name, limit| {
@@ -540,17 +548,30 @@ fn finish_open<R: Read + Seek>(
             .is_some_and(container::zip_previews_show_spreads),
     );
     doc_report.0.title = title.to_string();
+    let named_inks = spot::name_library_inks(&mut doc_report.0, &named_spots);
+    if !named_inks.is_empty() {
+        let left = doc_report.0.inks.len() - named_inks.len();
+        doc_report
+            .1
+            .warnings
+            .retain(|w| !w.ends_with("the file names them by number only"));
+        if left > 0 {
+            doc_report.1.warn(format!(
+                "{left} spot colour(s) from colour libraries: the file names them by number only"
+            ));
+        }
+    }
     doc_report.0.palette = archive
         .as_deref_mut()
         .map(container::zip_document_palette)
         .unwrap_or_default()
         .into_iter()
-        .map(|(_, c)| c)
+        .map(|(name, c)| spot::palette_ink(&mut doc_report.0, &name, c))
         .collect();
     // Spot library colours take what the file's page preview shows; a
     // version 3 file's thumbnail (`imhd`, a `.bmp` of the drawing) serves
     // the same way.
-    if !doc_report.0.inks.is_empty() {
+    if !doc_report.0.inks.is_empty() && named_inks.len() < doc_report.0.inks.len() {
         let thumbnail = || {
             let mut found = None;
             root.root.walk(&mut |c, _| {
@@ -583,7 +604,7 @@ fn finish_open<R: Read + Seek>(
                 .or_else(disp)
         };
         if let Some(preview) = preview {
-            let n = spot::colours_from_preview(&mut doc_report.0, &preview);
+            let n = spot::colours_from_preview_except(&mut doc_report.0, &preview, &named_inks);
             if n > 0 {
                 doc_report.1.warn(format!(
                     "{n} spot colour(s) take their look from the file's preview"

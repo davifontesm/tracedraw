@@ -486,7 +486,8 @@ pub fn draw_canvas(app: &App, painter: &Painter, rect: ERect) {
         );
         let mods = painter.ctx().input(|i| i.modifiers);
         let arc = match app.tool {
-            Tool::ThreePointCurve => app.constrain_held(&mods),
+            // The constrain key or Ctrl at the third point: a bow (#6242).
+            Tool::ThreePointCurve => app.constrain_held(&mods) || mods.ctrl || mods.command,
             // Ctrl at the third point: the circle on the base (#4086).
             Tool::ThreePointEllipse => mods.ctrl || mods.command,
             _ => false,

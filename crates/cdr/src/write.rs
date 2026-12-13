@@ -24,7 +24,7 @@
 //! its crop path, other clip frames a group of the frame outline and
 //! the contents. Rectangles of versions 15 to 20
 //! are written as the curve they draw; from version 21 as rectangles
-//! with their corners (#1238).
+//! with their corners, skewed ones too (#1238).
 
 use crate::parse::{
     ARG_CLIP_CONTENTS, ARG_COORDS, ARG_FILL, ARG_GUIDE_LINE, ARG_NAME, ARG_OPACITY, ARG_OUTLINE,
@@ -636,14 +636,35 @@ impl Buf {
     }
 }
 
+/// A rectangle as version 21 and later files keep it (#1238).
+struct RectV15 {
+    /// The rectangle the record holds: on the page without the
+    /// transform's scale, or the rectangle's own for a skewed one.
+    rect: Rect,
+    /// The size of each corner in `rect`'s units (top left, top right,
+    /// bottom right, bottom left, as [`Corners`] keeps them).
+    radii: [f64; 4],
+    /// The corners' kind: 0 round, 1 scalloped, 2 chamfered.
+    kind: u32,
+    /// The transform the object takes: turns, mirrors and moves, and for
+    /// a skewed rectangle its whole transform.
+    place: Affine,
+    /// The scale of the rectangle's two axes the record names (1 and 1
+    /// when `place` scales nothing).
+    scale: (f64, f64),
+}
+
 /// A rectangle as version 21 and later files keep it (#1238): the
-/// rectangle on the page without the transform's scale (`rect`), the
-/// size of each corner there in millimetres (top left, top right, bottom
-/// right, bottom left, as [`Corners`] keeps them), the corners' kind
-/// (0 round, 1 scalloped, 2 chamfered) and the transform left (turns,
-/// mirrors and moves). `None` for what the record cannot hold: bowed
-/// edges, a skew, or a stretch of a rectangle with corners.
-fn rect_v15(s: &Shape) -> Option<(Rect, [f64; 4], u32, Affine)> {
+/// rectangle on the page without the transform's scale, with the size of
+/// each corner there in millimetres and the transform left (turns,
+/// mirrors and moves). A skewed rectangle keeps its own rectangle and
+/// whole transform, and the record names the scale of its axes, as the
+/// files of the program that reads them hold a skewed rectangle with
+/// corners: the scale along its first axis, and the area's over it
+/// along the other. `None` for what the record cannot hold: bowed edges,
+/// a stretch of a rectangle with corners, and skewed corners that keep
+/// their size.
+fn rect_v15(s: &Shape) -> Option<RectV15> {
     let ShapeKind::Rect {
         rect,
         radius,
@@ -658,9 +679,6 @@ fn rect_v15(s: &Shape) -> Option<(Rect, [f64; 4], u32, Affine)> {
     if !(sx > 1e-9 && sy > 1e-9 && sx.is_finite() && sy.is_finite()) {
         return None;
     }
-    if (a * c + b * d).abs() > 1e-9 * sx * sy {
-        return None;
-    }
     let (local, kind, fixed) = match corners {
         None => ([*radius; 4], tracedraw_core::CornerKind::Round, false),
         Some(k) if k.has_bulge() => return None,
@@ -668,44 +686,83 @@ fn rect_v15(s: &Shape) -> Option<(Rect, [f64; 4], u32, Affine)> {
     };
     let local = local.map(|r| if r.is_finite() { r.max(0.0) } else { 0.0 });
     let any = local.iter().any(|r| *r > 1e-9);
+    let kind = match kind {
+        tracedraw_core::CornerKind::Round => 0,
+        tracedraw_core::CornerKind::Scallop => 1,
+        tracedraw_core::CornerKind::Chamfer => 2,
+    };
+    // Equal corners stop at half the shorter side, as drawn; a corner
+    // past it beside smaller ones (#1757) is drawn with its neighbours'
+    // room, which the record cannot say.
+    let fit = |radii: [f64; 4], half: f64| -> Option<[f64; 4]> {
+        let uniform = radii.iter().all(|r| (r - radii[0]).abs() <= 1e-9 * half.max(1.0));
+        if !uniform && radii.iter().any(|r| *r > half * (1.0 + 1e-9)) {
+            return None;
+        }
+        Some(radii.map(|r| r.min(half)))
+    };
+    if (a * c + b * d).abs() > 1e-9 * sx * sy {
+        // Skewed: the corners skew with the rectangle, as they do in the
+        // files that hold one (#1238). Corners that keep their size on
+        // the page draw round under the skew, which the record cannot say.
+        if any && fixed {
+            return None;
+        }
+        let sy = (a * d - b * c).abs() / sx;
+        if !(sy > 1e-9 && sy.is_finite()) {
+            return None;
+        }
+        let rect = rect.abs();
+        let half = rect_corner_half(rect, (sx, sy));
+        let radii = fit(local, half)?;
+        return Some(RectV15 {
+            rect,
+            radii,
+            kind,
+            place: t,
+            scale: (sx, sy),
+        });
+    }
     // Corners keep their shape only under an even scale.
     if any && (sx - sy).abs() > 1e-9 * sx.max(sy) {
         return None;
     }
     let page = Rect::new(rect.x0 * sx, rect.y0 * sy, rect.x1 * sx, rect.y1 * sy);
     let half = page.width().abs().min(page.height().abs()) / 2.0;
-    let radii = local.map(|r| if fixed { r } else { r * sx });
-    // Equal corners stop at half the shorter side, as drawn; a corner
-    // past it beside smaller ones (#1757) is drawn with its neighbours'
-    // room, which the record cannot say.
-    let uniform = radii.iter().all(|r| (r - radii[0]).abs() <= 1e-9 * half.max(1.0));
-    if !uniform && radii.iter().any(|r| *r > half * (1.0 + 1e-9)) {
-        return None;
-    }
-    let radii = radii.map(|r| r.min(half));
-    let kind = match kind {
-        tracedraw_core::CornerKind::Round => 0,
-        tracedraw_core::CornerKind::Scallop => 1,
-        tracedraw_core::CornerKind::Chamfer => 2,
-    };
-    Some((page, radii, kind, t * Affine::scale_non_uniform(1.0 / sx, 1.0 / sy)))
+    let radii = fit(local.map(|r| if fixed { r } else { r * sx }), half)?;
+    Some(RectV15 {
+        rect: page,
+        radii,
+        kind,
+        place: t * Affine::scale_non_uniform(1.0 / sx, 1.0 / sy),
+        scale: (1.0, 1.0),
+    })
+}
+
+/// Half the shorter side of `rect` as drawn under the scale of its axes,
+/// in the rectangle's own units (which the transform scales by the
+/// smaller of the two): what a corner's size in a version 15 and later
+/// record is a share of, as the reader takes it (#5101).
+fn rect_corner_half(rect: Rect, (sx, sy): (f64, f64)) -> f64 {
+    (rect.width().abs() * sx).min(rect.height().abs() * sy) / 2.0 / sx.min(sy)
 }
 
 /// The coordinates record of a version 21 and later rectangle drawn from
 /// its top left corner down, 128 bytes as the files of versions 21, 22
 /// and 26 hold it (#1238): the width and the (negative) height as
-/// doubles in coordinate units, two scales of 1, four bytes of flags and
-/// a 32-bit field (both 0 here, as a version 22 file of a plain
-/// rectangle has them), then for each corner its size as a share of half
-/// the shorter side, its kind and three 32-bit fields (0), the last
-/// corner without the last two. The corners run from the right end of
-/// the top edge round to the left end, the rectangle's first corner
-/// last (as the reader's `file_corners` takes them).
-fn rect_v15_record(rect: Rect, radii: [f64; 4], kind: u32) -> Vec<u8> {
+/// doubles in coordinate units, the scale of the rectangle's two axes
+/// (1 and 1 but for a skewed one), four bytes of flags and a 32-bit
+/// field (both 0 here, as a version 22 file of a plain rectangle has
+/// them), then for each corner its size as a share of half the shorter
+/// side as drawn, its kind and three 32-bit fields (0), the last corner
+/// without the last two. The corners run from the right end of the top
+/// edge round to the left end, the rectangle's first corner last (as the
+/// reader's `file_corners` takes them).
+fn rect_v15_record(r: &RectV15) -> Vec<u8> {
     use tracedraw_core::document::Corners;
-    let w = rect.width();
-    let h = rect.height();
-    let half = w.abs().min(h.abs()) / 2.0;
+    let w = r.rect.width();
+    let h = r.rect.height();
+    let half = rect_corner_half(r.rect, r.scale);
     // Drawn down from the top left corner: the file's first corner (its
     // right and bottom with a positive size) is the top right one.
     let order = [
@@ -715,11 +772,14 @@ fn rect_v15_record(rect: Rect, radii: [f64; 4], kind: u32) -> Vec<u8> {
         Corners::TOP_LEFT,
     ];
     let mut c = Buf::default();
-    c.f64(w * UNITS_PER_MM).f64(-h * UNITS_PER_MM).f64(1.0).f64(1.0);
+    c.f64(w * UNITS_PER_MM)
+        .f64(-h * UNITS_PER_MM)
+        .f64(r.scale.0)
+        .f64(r.scale.1);
     c.zeros(4).u32(0);
     for (i, at) in order.into_iter().enumerate() {
-        let share = if half > 1e-12 { (radii[at] / half).clamp(0.0, 1.0) } else { 0.0 };
-        c.f64(share).u32(kind).u32(0);
+        let share = if half > 1e-12 { (r.radii[at] / half).clamp(0.0, 1.0) } else { 0.0 };
+        c.f64(share).u32(r.kind).u32(0);
         if i < 3 {
             c.u32(0).u32(0);
         }
@@ -7390,9 +7450,9 @@ impl<'a> Writer<'a> {
         // own size, round, scalloped or chamfered (#1238), so the program
         // that reads the file can still edit them.
         if v.corner_rects() {
-            if let Some((rect, radii, kind, place)) = rect_v15(s) {
-                let t = place * Affine::translate((rect.x0, rect.y1));
-                let c = rect_v15_record(rect, radii, kind);
+            if let Some(r) = rect_v15(s) {
+                let t = r.place * Affine::translate((r.rect.x0, r.rect.y1));
+                let c = rect_v15_record(&r);
                 return self.place(s, OBJ_RECT, c, &s.fill, t, page_box, None, centre);
             }
         }

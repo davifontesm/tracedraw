@@ -1161,6 +1161,12 @@ pub struct Settings {
     /// Off by default: the object picked last is the one cut (#3898).
     #[serde(default)]
     pub trim_last_cuts: bool,
+    /// Tools > Options: Advanced mode shows every setting; off, the
+    /// Options show only the everyday ones. Hiding a setting never
+    /// changes it. A new installation starts with it off; preferences
+    /// from a version without the box get it on, once (upgrade 15).
+    #[serde(default)]
+    pub options_advanced: bool,
     /// Options > Edit > Area Fill: live fills as objects of their own
     /// (#5064): with Live on the Area Fill bar, each area becomes an
     /// object listed in the Objects panel, its lines left ungrouped, and
@@ -1984,7 +1990,7 @@ fn default_desktop() -> [u8; 3] {
 }
 
 /// How many one-time upgrades `Settings::upgrade` knows.
-const UPGRADES: u32 = 14;
+const UPGRADES: u32 = 15;
 
 fn default_outline_units() -> String {
     "pt".into()
@@ -3747,6 +3753,7 @@ impl Default for Settings {
             custom_miter_limit: false,
             new_miter_limit: default_new_miter_limit(),
             trim_last_cuts: false,
+            options_advanced: false,
             live_fills_as_objects: false,
             group_text_on_path: false,
             opentype_near_selection: false,
@@ -4226,6 +4233,11 @@ impl Settings {
             if !self.ai_set_up() {
                 self.ai_enabled = false;
             }
+        }
+        // Tools > Options opens in Advanced mode for whoever had the
+        // program before the box was there, so nothing they knew is gone.
+        if self.upgrades < 15 {
+            self.options_advanced = true;
         }
         self.upgrades = self.upgrades.max(UPGRADES);
         self.migrate_ai();
@@ -4796,6 +4808,23 @@ mod tests {
             effective_theme_with(&s, SystemPrefs::default()),
             "medium_dark"
         );
+    }
+
+    /// A new installation opens the Options in the everyday view;
+    /// preferences from a version without Advanced mode get it on, once,
+    /// and the choice saved after that stays (also when it is off).
+    #[test]
+    fn advanced_options_on_for_older_preferences_only_once() {
+        assert!(!Settings::default().options_advanced);
+        assert!(!Settings::default().upgrade().options_advanced);
+        let old: Settings =
+            serde_json::from_str(r#"{"upgrades": 13}"#).expect("old preferences");
+        let mut s = old.upgrade();
+        assert!(s.options_advanced, "an upgrade keeps every setting in sight");
+        s.options_advanced = false;
+        let saved = serde_json::to_string(&s).expect("saved");
+        let again: Settings = serde_json::from_str(&saved).expect("read back");
+        assert!(!again.upgrade().options_advanced, "turned off, it stays off");
     }
 
     #[test]

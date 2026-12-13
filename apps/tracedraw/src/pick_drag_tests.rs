@@ -7209,6 +7209,38 @@ fn ctrl_at_the_third_click_draws_a_bow() {
     assert!(near(on, c), "{on:?}");
 }
 
+/// With Shift as the constrain key (the default), Ctrl at the third click
+/// of a 3-point curve still draws the bow, the arc of the circle through
+/// the three points, and so does Shift (#6242).
+#[test]
+fn ctrl_at_the_third_click_draws_a_bow_with_shift_constraining() {
+    let (ctx, mut app, first) = setup();
+    assert_eq!(app.settings.curves.constrain_key, crate::prefs::ConstrainKey::Shift);
+    app.select(vec![first]);
+    app.delete_selection();
+    app.set_tool(Tool::ThreePointCurve);
+    let (a, b) = (Point::new(40.0, 230.0), Point::new(120.0, 230.0));
+    let c = Point::new(108.0, 200.0);
+    let (sa, sb) = (app.view.to_screen(a), app.view.to_screen(b));
+    let cy = ((a.x - 80.0).powi(2) + a.y * a.y - (c.x - 80.0).powi(2) - c.y * c.y) / (2.0 * (a.y - c.y));
+    let center = Point::new(80.0, cy);
+    let r = (a - center).hypot();
+    for mods in [Modifiers::CTRL, Modifiers::SHIFT] {
+        app.select(Vec::new());
+        drag(&ctx, &mut app, sa, sb, Modifiers::NONE, Vec::new());
+        assert!(app.three_point_base.is_some(), "the chord waits for a click");
+        let at = app.view.to_screen(c);
+        click_at(&ctx, &mut app, at, mods);
+        let p = last_path(&app);
+        for seg in p.segments() {
+            for i in 0..=16 {
+                let q = tracedraw_core::geometry::ParamCurve::eval(&seg, i as f64 / 16.0);
+                assert!(((q - center).hypot() - r).abs() < 0.02, "{mods:?} on the circle: {q:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn clicking_the_last_node_again_makes_it_a_cusp() {
     let (ctx, mut app, _) = setup();
@@ -12995,6 +13027,8 @@ fn the_options_dialogs_are_tabs_of_one_window() {
     use crate::ui::dialogs::{Dialog, OptionsPage};
     use crate::ui::options::{tab_rect_id, OptionsSet};
     let (ctx, mut app, _) = setup();
+    // Every tab: the AI one shows in Advanced mode.
+    app.settings.options_advanced = true;
     app.dialog = Dialog::Options;
     app.options_page = OptionsPage::Display;
     // The window takes its place over the first frames.
@@ -13104,6 +13138,48 @@ fn chosen_rectangle_corners_round_together() {
         "{:?}",
         app.rect_corners_selected
     );
+}
+
+/// Shape tool on two rectangles: corners chosen with Ctrl+click on both
+/// round together when one of them is dragged, by the same amount, and
+/// the corners not chosen stay square (#6163).
+#[test]
+fn corners_chosen_on_two_rectangles_round_together() {
+    let (ctx, mut app, id) = setup();
+    let other = app
+        .new_shape(ShapeKind::Rect {
+            rect: Rect::new(80.0, 10.0, 130.0, 40.0),
+            radius: 0.0,
+            corners: None,
+        })
+        .expect("rect");
+    app.select(vec![id, other]);
+    app.set_tool(Tool::Shape);
+    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+    let screen = |app: &App, x: f64, y: f64| app.view.to_screen(Point::new(x, y));
+    let at = screen(&app, 60.0, 40.0);
+    click_at(&ctx, &mut app, at, Modifiers::NONE);
+    let at = screen(&app, 130.0, 40.0);
+    click_at(&ctx, &mut app, at, Modifiers::CTRL);
+    assert_eq!(
+        app.rect_corners_selected.len(),
+        2,
+        "{:?}",
+        app.rect_corners_selected
+    );
+    let (from, to) = (screen(&app, 60.0, 40.0), screen(&app, 54.0, 40.0));
+    drag(&ctx, &mut app, from, to, Modifiers::NONE, Vec::new());
+    for s in [id, other] {
+        let r = corner_radii(&app, s);
+        let rounded: Vec<&f64> = r.iter().filter(|v| **v > 1e-6).collect();
+        assert_eq!(rounded.len(), 1, "one corner of each: {r:?}");
+        assert!((rounded[0] - 6.0).abs() < 0.2, "{r:?}");
+    }
+    // One undo takes both back.
+    app.undo();
+    for s in [id, other] {
+        assert!(corner_radii(&app, s).iter().all(|v| *v < 1e-6));
+    }
 }
 
 /// Pen: a click on the end node of an open curve that is not selected
@@ -15650,6 +15726,32 @@ fn the_wrap_style_list_starts_with_none() {
     );
     frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
     assert!(!app.wrap_state().0, "still off");
+}
+
+/// #6114: two prints sent one after the other, each to its own printer,
+/// both go on, and each says how it ended in the status bar; the second
+/// one used to take the first one's place, whose outcome was lost.
+#[test]
+fn two_prints_on_their_way_each_say_how_they_ended() {
+    let (ctx, mut app, _) = setup();
+    app.start_print_job(|| {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        Err("the first printer is out of paper".into())
+    });
+    app.start_print_job(|| Ok("Printed on the second printer".into()));
+    let mut seen = Vec::new();
+    let t = std::time::Instant::now();
+    while (app.print_job.is_some() || !app.print_jobs_before.is_empty())
+        && t.elapsed() < std::time::Duration::from_secs(10)
+    {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+        if seen.last() != Some(&app.status) {
+            seen.push(app.status.clone());
+        }
+    }
+    assert!(seen.iter().any(|s| s == "Printed on the second printer"), "{seen:?}");
+    assert!(seen.iter().any(|s| s.ends_with("the first printer is out of paper")), "{seen:?}");
 }
 
 /// A print to a slow printer goes on off the interface's thread: frames
@@ -35595,4 +35697,62 @@ fn the_navigator_shows_every_page_of_the_multipage_view() {
     frame(&ctx, &mut app, Vec::new(), none);
     let after = app.view.to_page(app.canvas_rect.center());
     assert!((after.x - c.x).abs() < 10.0, "it stays there: {after:?}");
+}
+
+/// #6040: with the Shape tool's Stretch and Scale on, the handle of the
+/// chosen nodes' box snaps to another object while it is dragged, so the
+/// nodes can be stretched exactly onto its edge.
+#[test]
+fn stretching_nodes_snaps_the_handle_to_another_object() {
+    let (ctx, mut app, id) = setup();
+    app.snap.objects = true;
+    app.snap.off = false;
+    // Another object: its left side at x 80.
+    app.new_shape(ShapeKind::Rect {
+        rect: Rect::new(80.0, 10.0, 120.0, 40.0),
+        radius: 0.0,
+        corners: None,
+    })
+    .expect("rect");
+    app.select(vec![id]);
+    app.convert_to_curves();
+    let id = app.selection[0];
+    app.set_tool(Tool::Shape);
+    for _ in 0..2 {
+        frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+    }
+    // Two opposite corners chosen, Stretch and Scale on.
+    let s = app.doc().find_shape(id).expect("the curve").clone();
+    let ShapeKind::Path { path, .. } = &s.kind else {
+        panic!("a curve");
+    };
+    let chosen: Vec<_> = tracedraw_core::nodes::nodes(&(s.transform * path.clone()))
+        .into_iter()
+        .filter(|n| {
+            (n.pos - Point::new(60.0, 40.0)).hypot() < 1e-6 || (n.pos - Point::new(10.0, 10.0)).hypot() < 1e-6
+        })
+        .map(|n| (id, n.index))
+        .collect();
+    assert_eq!(chosen.len(), 2);
+    app.node_selection = chosen;
+    app.node_transform = crate::node_edit::NodeTransformMode::StretchScale;
+    frame(&ctx, &mut app, Vec::new(), Modifiers::NONE);
+    let (_, h) = app
+        .node_transform_handles()
+        .into_iter()
+        .find(|(h, _)| *h == crate::app::Handle::E)
+        .expect("the right handle");
+    // Grabbed a pixel off the handle's centre, let go two pixels short of
+    // the other object's side.
+    let from = app.view.to_screen(h) + egui::vec2(1.0, 1.0);
+    let to = app.view.to_screen(Point::new(80.0, h.y)) + egui::vec2(-1.0, 1.0);
+    drag(&ctx, &mut app, from, to, Modifiers::NONE, Vec::new());
+    let mut xs: Vec<f64> = app
+        .selected_node_points()
+        .into_iter()
+        .map(|(_, _, p)| p.x)
+        .collect();
+    xs.sort_by(|a, b| a.total_cmp(b));
+    assert!((xs[0] - 10.0).abs() < 1e-6, "{xs:?}");
+    assert!((xs[1] - 80.0).abs() < 1e-6, "the node stops on the other object: {xs:?}");
 }

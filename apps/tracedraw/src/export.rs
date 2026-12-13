@@ -2475,8 +2475,11 @@ fn print_doc(app: &mut App, st: &PrintState, mut doc: Document) -> Result<String
                         postscript_level(out, st.ps_level).into_bytes()
                     });
                 let msg = trf("status.printing_to", &[("name", &printer)]);
-                let progress = app.print_progress.clone();
-                progress.clear();
+                // Each print counts its own sheets: a print sent while
+                // another is on its way to another printer does not
+                // mix its count with that one's (#6114).
+                let progress = std::sync::Arc::new(crate::printers::PrintProgress::default());
+                app.print_progress = progress.clone();
                 app.start_print_job(move || {
                     let r = print_on(
                         &printer, &name, &doc, copies, collate, &stem, bitmap_dpi, &progress,

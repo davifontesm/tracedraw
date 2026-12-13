@@ -536,3 +536,11 @@ change marked `TraceDraw:` in a comment.
   (#5889). The character comes as a key event with an unknown key and
   only its text, so it types and never runs a shortcut; surrogate pairs
   are joined and control characters left out.
+- Change: Windows, a borderless full-screen window (F9's full-screen
+  preview) is one pixel taller than its monitor (`BORDERLESS_EXTRA` in
+  `platform_impl/windows/window.rs`, used again where `WM_WINDOWPOSCHANGING`
+  keeps it on its monitor). A window that matched the monitor exactly
+  was taken by some graphics drivers for an exclusive full-screen game:
+  the display switched mode, the screen flickered, Print Screen took a
+  black picture, and a black band stayed above the menus after the
+  preview closed (#6206, #5409).

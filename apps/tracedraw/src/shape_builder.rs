@@ -1985,11 +1985,68 @@ fn clip_line(part: &BezPath, a: Point, z: Point) -> Vec<(Point, Point)> {
             ts.push(hit.line_t);
         }
     }
+    pieces_inside(part, line, ts)
+}
+
+/// The stretches of `line` inside `part`, between the parameters `ts`
+/// (0 and 1 among them) where it was found to cross the outline. A
+/// crossing the search missed left a stretch half in and half out, which
+/// was kept or dropped whole by its middle: the hatching ran past the
+/// part's outline to its box (#6267). Each stretch is read at several
+/// points and cut again where it goes in or out.
+fn pieces_inside(
+    part: &BezPath,
+    line: tracedraw_core::geometry::Line,
+    mut ts: Vec<f64>,
+) -> Vec<(Point, Point)> {
+    use kurbo::ParamCurve;
+    const PROBES: usize = 8;
     ts.sort_by(|x, y| x.total_cmp(y));
     ts.dedup_by(|x, y| (*x - *y).abs() < 1e-9);
-    ts.windows(2)
-        .filter(|w| inside(part, line.eval((w[0] + w[1]) / 2.0)))
-        .map(|w| (line.eval(w[0]), line.eval(w[1])))
+    let at = |t: f64| inside(part, line.eval(t));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for w in ts.windows(2) {
+        let (t0, t1) = (w[0], w[1]);
+        // Each probe stands for the stretch around it; where two
+        // neighbours differ, the crossing between them is found by halving.
+        let probe = |i: usize| t0 + (t1 - t0) * (i as f64 + 0.5) / PROBES as f64;
+        let mut from = t0;
+        let mut state = at(probe(0));
+        for i in 1..PROBES {
+            let (mut lo, mut hi) = (probe(i - 1), probe(i));
+            if at(hi) == state {
+                continue;
+            }
+            for _ in 0..40 {
+                let mid = (lo + hi) / 2.0;
+                if at(mid) == state {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            if state {
+                out.push((from, lo));
+            }
+            from = hi;
+            state = !state;
+        }
+        if state {
+            out.push((from, t1));
+        }
+    }
+    // Stretches meeting end to end are one.
+    let mut joined: Vec<(f64, f64)> = Vec::new();
+    for (a, b) in out {
+        match joined.last_mut() {
+            Some(last) if (a - last.1).abs() < 1e-9 => last.1 = b,
+            _ => joined.push((a, b)),
+        }
+    }
+    joined
+        .into_iter()
+        .filter(|(a, b)| b - a > 1e-12)
+        .map(|(a, b)| (line.eval(a), line.eval(b)))
         .collect()
 }
 
@@ -2440,6 +2497,42 @@ mod tests {
         let low = closed_in(&[], &open, &[], Point::new(200.0, -8.0)).expect("low room");
         assert!((area(&left) - 200.0).abs() < 0.5, "{}", area(&left));
         assert!((area(&low) - 240.0).abs() < 0.5, "{}", area(&low));
+    }
+
+    /// #6267: the hatching of a part keeps inside its outline also where
+    /// the search for the line's crossings missed one: the stretch is read
+    /// at several points and cut where it goes out, instead of kept whole
+    /// up to the part's box.
+    #[test]
+    fn the_hatching_stays_inside_a_part_with_a_crossing_missed() {
+        use tracedraw_core::geometry::Line;
+        let mut sq = BezPath::new();
+        sq.move_to((0.0, 0.0));
+        sq.line_to((10.0, 0.0));
+        sq.line_to((10.0, 10.0));
+        sq.line_to((0.0, 10.0));
+        sq.close_path();
+        let line = Line::new(Point::new(-5.0, 5.0), Point::new(15.0, 5.0));
+        // Both crossings missed, then one of them.
+        for ts in [vec![0.0, 1.0], vec![0.0, 0.25, 1.0]] {
+            let got = pieces_inside(&sq, line, ts.clone());
+            assert_eq!(got.len(), 1, "{ts:?}: {got:?}");
+            let (a, b) = got[0];
+            assert!((a.x - 0.0).abs() < 1e-6 && (b.x - 10.0).abs() < 1e-6, "{ts:?}: {got:?}");
+        }
+        // All crossings found: as before.
+        assert_eq!(clip_line(&sq, line.p0, line.p1).len(), 1);
+        // Two rooms on one line, nothing found: both, apart.
+        let mut two = sq.clone();
+        two.move_to((20.0, 0.0));
+        two.line_to((30.0, 0.0));
+        two.line_to((30.0, 10.0));
+        two.line_to((20.0, 10.0));
+        two.close_path();
+        let long = Line::new(Point::new(-5.0, 5.0), Point::new(35.0, 5.0));
+        let got = pieces_inside(&two, long, vec![0.0, 1.0]);
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!((got[1].0.x - 20.0).abs() < 1e-6 && (got[1].1.x - 30.0).abs() < 1e-6, "{got:?}");
     }
 
     /// #6047: two one-segment curves crossing twice, as drawn with the

@@ -4559,6 +4559,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "log",
+ "memchr",
  "serde",
  "serde_json",
  "tiny-skia",

@@ -90,6 +90,37 @@ pub struct TextClip {
     pub stroke: Option<Stroke>,
 }
 
+impl TextClip {
+    /// Characters `a..b` of `spans`, the text of an object filled with
+    /// `fill` and outlined with `stroke`, as copied here; with the text
+    /// to put on the system clipboard for other applications.
+    pub(crate) fn of_chars(
+        spans: &[TextSpan],
+        (a, b): (usize, usize),
+        fill: Fill,
+        stroke: Option<Stroke>,
+    ) -> (TextClip, String) {
+        let (_, rest) = split_spans_at(spans, a);
+        let (picked, _) = split_spans_at(&rest, b.saturating_sub(a));
+        let plain = plain_text_of(&picked);
+        (
+            TextClip {
+                plain: unify_line_ends(&plain),
+                spans: picked,
+                fill,
+                stroke,
+            },
+            plain,
+        )
+    }
+
+    /// The copied characters as they look in a text filled with
+    /// `to_fill` and outlined with `to_stroke`.
+    pub(crate) fn spans_for(&self, to_fill: &Fill, to_stroke: &Option<Stroke>) -> Vec<TextSpan> {
+        spans_looking_the_same(&self.spans, &self.fill, &self.stroke, to_fill, to_stroke)
+    }
+}
+
 /// Text from a clipboard with its line ends as `\n`.
 pub(crate) fn unify_line_ends(t: &str) -> String {
     t.replace("\r\n", "\n").replace('\r', "\n")
@@ -133,7 +164,7 @@ fn spans_looking_the_same(
 }
 
 /// `spans` with `ins` put in at character `at`.
-fn spans_insert_spans(spans: &[TextSpan], at: usize, ins: &[TextSpan]) -> Vec<TextSpan> {
+pub(crate) fn spans_insert_spans(spans: &[TextSpan], at: usize, ins: &[TextSpan]) -> Vec<TextSpan> {
     let (head, tail) = split_spans_at(spans, at);
     let mut out = head;
     out.extend(ins.iter().filter(|sp| !sp.text.is_empty()).cloned());

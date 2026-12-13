@@ -634,6 +634,58 @@ pub fn split_weight(family: &str) -> Option<(&str, u16)> {
         .map(|w| (head2, w))
 }
 
+/// The weight a face's PostScript name gives after its hyphen
+/// ("WeissenhofGrotesk-Bold" 700, "-Regular" 400, "-MediumItalic" 500);
+/// `None` when the name has no hyphen or no weight word there.
+fn postscript_weight(name: &str) -> Option<u16> {
+    let (_, tail) = name.rsplit_once('-')?;
+    let mut tail = tail.to_ascii_lowercase();
+    for slant in ["italic", "oblique", "it"] {
+        if let Some(t) = tail.strip_suffix(slant) {
+            tail = t.to_string();
+            break;
+        }
+    }
+    match tail.as_str() {
+        "" | "regular" | "normal" | "book" | "roman" | "plain" => Some(400),
+        "bold" => Some(700),
+        t => WEIGHT_NAMES.iter().find(|(n, _)| *n == t).map(|(_, w)| *w),
+    }
+}
+
+/// Among the faces of `family` that `found` ties with (the same style,
+/// stretch and weight), the one whose name says the weight nearest
+/// `target`. Some families mark their bold face with the regular weight
+/// in its OS/2 table and name it Bold only in its style name, so the
+/// regular face and the bold one both claimed 400 and regular text could
+/// be drawn with the bold face (#6225). `found` when it ties with none.
+fn own_weight_face(
+    db: &fontdb::Database,
+    family: &str,
+    found: fontdb::ID,
+    target: u16,
+) -> fontdb::ID {
+    let Some(face) = db.face(found) else {
+        return found;
+    };
+    let named = |f: &fontdb::FaceInfo| postscript_weight(&f.post_script_name).unwrap_or(f.weight.0);
+    let off = |f: &fontdb::FaceInfo| named(f).abs_diff(target);
+    let mut best = (off(face), found);
+    for f in db.faces() {
+        let alike = f.id != found
+            && f.style == face.style
+            && f.weight == face.weight
+            && f.stretch == face.stretch
+            && f.families
+                .iter()
+                .any(|(n, _)| n.trim().eq_ignore_ascii_case(family.trim()));
+        if alike && off(f) < best.0 {
+            best = (off(f), f.id);
+        }
+    }
+    best.1
+}
+
 /// How text names a face picked from a family's styles: the family, and
 /// whether it is bold and italic. A face of a weight other than regular
 /// and bold is named by the family with the weight ("Titillium Web" and
@@ -4305,7 +4357,7 @@ impl FontSystem {
             style,
         };
         if let Some(id) = db.query(&exact) {
-            return Some((id, plain));
+            return Some((own_weight_face(db, family, id, plain), plain));
         }
         if let Some(id) = self.legacy_face(db, family, weight, style) {
             let id = if bold {
@@ -8558,6 +8610,50 @@ fn decoration_rects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #6225: a family whose bold face keeps the regular weight (400) in
+    /// its OS/2 table and says Bold only in its names: regular text takes
+    /// the face named Regular, whichever of the two was loaded first;
+    /// bold text keeps the bold one.
+    #[test]
+    fn regular_text_takes_the_face_named_regular_when_bold_claims_400() {
+        let data = std::sync::Arc::new(
+            include_bytes!("../../../apps/tracedraw/assets/fonts/Selawik-Bold.ttf").to_vec(),
+        );
+        let face = |ps: &str| fontdb::FaceInfo {
+            id: fontdb::ID::dummy(),
+            source: fontdb::Source::Binary(data.clone()),
+            index: 0,
+            families: vec![(
+                "Weissenhof Test".into(),
+                fontdb::Language::English_UnitedStates,
+            )],
+            post_script_name: ps.into(),
+            style: fontdb::Style::Normal,
+            weight: fontdb::Weight(400),
+            stretch: fontdb::Stretch::Normal,
+            monospaced: false,
+        };
+        let mut db = fontdb::Database::new();
+        let bold = db.push_face_info(face("WeissenhofTest-Bold"));
+        let regular = db.push_face_info(face("WeissenhofTest-Regular"));
+        let q = fontdb::Query {
+            families: &[fontdb::Family::Name("Weissenhof Test")],
+            weight: fontdb::Weight(400),
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        let found = db.query(&q).expect("a face");
+        assert_eq!(own_weight_face(&db, "Weissenhof Test", found, 400), regular);
+        assert_eq!(own_weight_face(&db, "Weissenhof Test", found, 700), bold);
+        assert_eq!(own_weight_face(&db, "weissenhof test", bold, 400), regular);
+        assert_eq!(
+            postscript_weight("WeissenhofGrotesk-MediumItalic"),
+            Some(500)
+        );
+        assert_eq!(postscript_weight("WeissenhofGrotesk-Italic"), Some(400));
+        assert_eq!(postscript_weight("Arial"), None);
+    }
 
     /// #3371: a private-use character missing from its face is not looked
     /// for in every installed font; other characters still are.

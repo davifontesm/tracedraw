@@ -666,6 +666,53 @@ fn written_files_survive_mutation() {
 }
 
 #[test]
+fn skewed_rectangles_with_corners_stay_rectangles_from_version_21() {
+    use tracedraw_core::{CornerKind, Corners};
+    // A rectangle skewed after its corners were set, as the version 21
+    // file of #1238 holds three: the corners skew with it.
+    let mut doc = doc_with(Vec::new());
+    let mut ids = doc.ids().clone();
+    let rect = Rect::new(0.0, -54.4543, 123.6432, 0.0);
+    let skew = Affine::new([0.6373, 0.0, 0.1365, 0.6373, 78.3758, 125.9668]);
+    let mut shapes = Vec::new();
+    for kind in [CornerKind::Round, CornerKind::Scallop, CornerKind::Chamfer] {
+        let mut s = Shape::new(
+            ids.shape(),
+            ShapeKind::rect_with_corners(rect, Corners::uniform(10.0, kind)),
+        );
+        s.transform = skew;
+        s.fill = Fill::Solid(Color::BLACK);
+        shapes.push(s);
+    }
+    doc.pages[0].layers[0].shapes = shapes.clone();
+    doc.set_ids(ids);
+    for v in versions() {
+        let (back, rep) =
+            crate::open_bytes(&document_to_cdr_version(&doc, v), "back").expect("reads back");
+        let read = &back.pages[0].layers[0].shapes;
+        assert_eq!(read.len(), 3, "{v}: {:?}", rep.warnings);
+        for (i, (a, b)) in shapes.iter().zip(read).enumerate() {
+            let (aa, ab) = (a.page_path().area().abs(), b.page_path().area().abs());
+            assert!((aa - ab).abs() < 0.5, "{v} {i}: {aa} vs {ab}");
+            let (ba, bb) = (a.bounds(), b.bounds());
+            assert!(
+                (ba.x0 - bb.x0).abs() < 0.01 && (ba.y1 - bb.y1).abs() < 0.01,
+                "{v} {i}: {ba:?} vs {bb:?}"
+            );
+            if v >= 21 {
+                let Some((_, c)) = b.kind.rect_corners() else {
+                    panic!("{v} {i}: {:?}", b.kind);
+                };
+                assert!(c.radii.iter().all(|r| (r - 10.0).abs() < 0.01), "{v} {i}: {c:?}");
+                let want = a.kind.rect_corners().map(|(_, c)| c.kind);
+                assert_eq!(Some(c.kind), want, "{v} {i}");
+                assert!((b.transform.as_coeffs()[2] - 0.1365).abs() < 1e-6, "{v} {i}");
+            }
+        }
+    }
+}
+
+#[test]
 fn corners_one_radius_cannot_hold_are_written_as_curves_and_stretched_fixed_ones_as_rectangles() {
     use tracedraw_core::{CornerKind, Corners};
     let mut doc = doc_with(Vec::new());

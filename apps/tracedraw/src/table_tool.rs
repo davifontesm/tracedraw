@@ -1119,6 +1119,30 @@ impl App {
         }
     }
 
+    /// Line the text up left, centred, right or justified in the cells
+    /// being edited, as the alignment buttons do in a text (#6172). One
+    /// undo step; nothing when they are already so.
+    pub fn set_cells_align(&mut self, align: tracedraw_core::TextAlign) {
+        let Some(e) = self.table_edit.clone() else {
+            return;
+        };
+        let Some(mut t) = self.table_of(e.shape) else {
+            return;
+        };
+        let mut changed = false;
+        for (r, c) in &e.cells {
+            if let Some(cell) = t.cell_index(*r, *c).and_then(|i| t.cells.get_mut(i)) {
+                if cell.align != align {
+                    cell.align = align;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.set_table_as(e.shape, t, "Cell Text");
+        }
+    }
+
     /// Where the text sits in the cells being edited, top to bottom
     /// (#3859: Align within Frame did nothing in a table). One undo step.
     pub fn set_cells_vertical_align(&mut self, v: tracedraw_core::VerticalAlign) {
@@ -1776,6 +1800,36 @@ mod tests {
             .filter(|c| !c.text.is_empty())
             .all(|c| c.text.iter().all(|s| s.italic)));
         assert!(app.active_cell_text_shape().is_some());
+    }
+
+    /// #6172: the alignment buttons of the text bar line the text up in
+    /// the cells being edited (centred, right, justified), and the table
+    /// draws it so; one undo step takes it back.
+    #[test]
+    fn alignment_buttons_line_up_the_text_of_the_edited_cells() {
+        use tracedraw_core::TextAlign;
+        let (mut app, id) = app_with_table();
+        app.table_click(id, at(0, 0), false);
+        app.cell_insert("one");
+        assert!(app.has_text_target());
+        let drawn = |app: &App| {
+            let s = app.doc().find_shape(id).expect("table");
+            s.expand(&[])
+                .into_iter()
+                .find_map(|s| match &s.kind {
+                    ShapeKind::Text { align, .. } => Some(*align),
+                    _ => None,
+                })
+        };
+        assert_eq!(drawn(&app), Some(TextAlign::Left));
+        app.apply_text_align(TextAlign::Center);
+        let t = table(&app);
+        assert_eq!(t.cells[t.cell_index(0, 0).unwrap()].align, TextAlign::Center);
+        assert_eq!(drawn(&app), Some(TextAlign::Center));
+        app.apply_text_align(TextAlign::Right);
+        assert_eq!(drawn(&app), Some(TextAlign::Right));
+        app.undo();
+        assert_eq!(drawn(&app), Some(TextAlign::Center));
     }
 
     /// #3859: the text of a table cell centres from top to bottom with
