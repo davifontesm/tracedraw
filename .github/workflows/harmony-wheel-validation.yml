@@ -1,0 +1,157 @@
+name: Harmony wheel validation
+
+on:
+  push:
+    branches: [test/color-harmony-wheel-6025]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmony-wheel-validation-v2
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: harmony-wheel-tests
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Color Styles and localization tests
+        run: |
+          cargo test --locked -p tracedraw --lib color_styles
+          cargo test --locked -p tracedraw --lib i18n::tests::every_language_covers_english_keys
+      - name: Workspace tests
+        run: cargo test --locked --workspace
+      - name: Clippy
+        if: success() || failure()
+        run: cargo clippy --locked --workspace
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: harmony-wheel-wasm
+      - run: cargo check --locked --target wasm32-unknown-unknown -p tracedraw
+
+  native-visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: harmony-wheel-visual
+      - name: Linux and visual driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb \
+            openbox x11-utils libgl1-mesa-dri libxkbcommon-x11-0 python3-xlib imagemagick
+      - name: Capture both versions and check the patched gestures
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/usr/bin:$PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          cp .github/ci/6025_{instrument.py,visual.py} "$RUNNER_TEMP/"
+          capture() {
+            export TRACE_WHEEL_SCENE="$1" TRACE_WHEEL_VERSION="$2"
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/wheel-shots/$2-$1"
+            mkdir -p "$TRACEDRAW_SHOTS"
+            export TRACE_WHEEL_DATA="$TRACEDRAW_SHOTS/wheel.data"
+            scripts/visual/run.sh "$RUNNER_TEMP/6025_visual.py"
+            test -f "$TRACEDRAW_SHOTS/passed"
+            ! grep -Ei 'panicked at|APP EXIT' "$TRACEDRAW_SHOTS/app.log"
+          }
+          for label in before after; do
+            revision=$base
+            if [[ $label == after ]]; then revision=$patch; fi
+            git switch --detach "$revision"
+            python3 "$RUNNER_TEMP/6025_instrument.py"
+            cargo build --locked -p tracedraw
+            git restore apps/tracedraw/src/app.rs apps/tracedraw/src/ui/color_styles_docker.rs
+            capture light "$label"
+            if [[ $label == after ]]; then capture dark "$label"; fi
+          done
+          unset TRACE_WHEEL_SCENE TRACE_WHEEL_VERSION TRACE_WHEEL_DATA
+          for check in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/wheel-shots/$check"
+            MONKEY_SEED=6025 scripts/visual/run.sh "scripts/visual/$check.py" | tee "$RUNNER_TEMP/$check.log"
+            grep -q 'app still running' "$RUNNER_TEMP/$check.log"
+            ! grep -Ei 'DEAD|panic|Traceback' "$RUNNER_TEMP/$check.log" "$TRACEDRAW_SHOTS/app.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: harmony-wheel-before-after
+          path: |
+            ${{ runner.temp }}/wheel-shots/**/*.png
+            ${{ runner.temp }}/wheel-shots/**/app.log
+            ${{ runner.temp }}/wheel-shots/**/wheel.data
+
+  frame-times:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: harmony-wheel-frame-times
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Compare editor frame times before and after
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          for label in before after; do
+            revision=$base
+            if [[ $label == after ]]; then revision=$patch; fi
+            git switch --detach "$revision"
+            for trial in 1 2 3; do
+              echo "$label trial $trial"
+              FRAME_N=2500 cargo test --locked -p tracedraw --release --lib frame_times_on_a_heavy_page -- --ignored --nocapture
+            done
+          done
