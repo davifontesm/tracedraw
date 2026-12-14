@@ -128,7 +128,9 @@ fn contours(samples: &[StrokeSample]) -> Vec<Option<SkPath>> {
 fn raster(samples: &[StrokeSample], contours: &[Option<SkPath>], layers: &mut [Pixmap]) {
     for ((s, contour), layer) in samples.iter().zip(contours).zip(layers) {
         if let Some(contour) = contour {
-            layer.fill_path(contour, &s.paint, FillRule::Winding, Transform::identity(), None);
+            if !short_stroke::paint_for_profile(layer, contour, &s.paint) {
+                layer.fill_path(contour, &s.paint, FillRule::Winding, Transform::identity(), None);
+            }
         } else {
             layer.stroke_path(&s.path, &s.paint, &s.stroke, Transform::identity(), None);
         }
@@ -145,7 +147,11 @@ fn split_stroke_phases_match_the_rasterizer() {
         for (i, (s, split)) in shapes.iter().zip(layers).enumerate() {
             let mut reference = s.layer.clone();
             reference.stroke_path(&s.path, &s.paint, &s.stroke, Transform::identity(), None);
-            assert!(reference.data() == split.data(), "{case}, shape {i}");
+            assert!(reference.data() == split.data(), "{case}, shape {i}, raster phase");
+            let mut actual = s.layer.clone();
+            if short_stroke::try_draw(&mut actual, &s.path, &s.paint, &s.stroke) {
+                assert!(reference.data() == actual.data(), "{case}, shape {i}, complete stroke");
+            }
         }
     }
 }
