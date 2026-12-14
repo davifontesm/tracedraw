@@ -7246,31 +7246,57 @@ fn apply_gradient_dither(
     (ox, oy): (i32, i32),
     [left, top]: [u32; 2],
 ) {
+    const BLOCK: usize = 8;
+    const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
+
     let stride = pixmap.width() as usize * 4;
+    let columns = left as usize..mask.width().min(pixmap.width()) as usize;
     let coverage = mask.data().chunks_exact(mask.width() as usize);
     let pixels = pixmap.data_mut().chunks_exact_mut(stride);
     for (y, (coverage, row)) in coverage.zip(pixels).enumerate().skip(top as usize) {
-        let pixels = row.chunks_exact_mut(4);
-        for (x, (&cover, pixel)) in coverage.iter().zip(pixels).enumerate().skip(left as usize) {
-            if cover == 0 {
-                continue;
+        let (Some(coverage), Some(pixels)) = (
+            coverage.get(columns.clone()),
+            row.as_chunks_mut::<4>().0.get_mut(columns.clone()),
+        ) else {
+            continue;
+        };
+        let (cover_blocks, cover_tail) = coverage.as_chunks::<BLOCK>();
+        let (pixel_blocks, pixel_tail) = pixels.as_chunks_mut::<BLOCK>();
+
+        // Keep the original target coordinates even after trimming the mask.
+        let x_origin = (ox as u32).wrapping_add(left);
+        let row_seed = (y as u32).wrapping_add(oy as u32).wrapping_mul(0xD816_3841);
+        let dither_span = |offset: usize, coverage: &[u8], pixels: &mut [[u8; 4]]| {
+            for (i, (&cover, [r, g, b, alpha])) in coverage.iter().zip(pixels).enumerate() {
+                let a = i32::from(*alpha);
+                if cover < 128 || a == 0 {
+                    continue;
+                }
+                let px = x_origin.wrapping_add((offset + i) as u32);
+                let mut z = px.wrapping_mul(0x8DA6_B343) ^ row_seed;
+                z ^= z >> 13;
+                z = z.wrapping_mul(0x9E37_79B1);
+                z ^= z >> 16;
+                let sample = (z & 0xFF) as i32 - 128;
+                let n = if cover == 255 {
+                    sample / 64
+                } else {
+                    sample * 2 * i32::from(cover) / (128 * 255)
+                };
+                for channel in [r, g, b] {
+                    *channel = (i32::from(*channel) + n).clamp(0, a) as u8;
+                }
             }
-            let [r, g, b, alpha] = pixel else { continue; };
-            let a = i32::from(*alpha);
-            if a == 0 {
-                continue;
-            }
-            // The hash must use the original target pixel even on a smaller mask.
-            let (px, py) = ((x as i32 + ox) as u32, (y as i32 + oy) as u32);
-            let mut z = px.wrapping_mul(0x8DA6_B343) ^ py.wrapping_mul(0xD816_3841);
-            z ^= z >> 13;
-            z = z.wrapping_mul(0x9E37_79B1);
-            z ^= z >> 16;
-            let n = ((z & 0xFF) as i32 - 128) * 2 * i32::from(cover) / (128 * 255);
-            for channel in [r, g, b] {
-                *channel = (i32::from(*channel) + n).clamp(0, a) as u8;
+        };
+
+        for (block, (covers, pixels)) in cover_blocks.iter().zip(pixel_blocks).enumerate() {
+            // Below half coverage the numerator is at most 256 * 127 in
+            // magnitude, so the signed division by 128 * 255 always yields zero.
+            if u64::from_ne_bytes(*covers) & HIGH_BITS != 0 {
+                dither_span(block * BLOCK, covers, pixels);
             }
         }
+        dither_span(cover_blocks.len() * BLOCK, cover_tail, pixel_tail);
     }
 }
 
@@ -14844,6 +14870,66 @@ mod tests {
             .collect();
         assert!(diffs.iter().all(|d| *d <= 2), "{:?}", diffs.iter().max());
         assert!(diffs.iter().filter(|d| **d > 0).count() > 100);
+    }
+
+    #[test]
+    fn gradient_dither_blocks_match_scalar_noise_at_every_coverage() {
+        const WIDTH: usize = 4112;
+        const MASK_WIDTH: usize = 4102;
+        const HEIGHT: usize = 257;
+        let (left, top) = (3, 1);
+        let (ox, oy) = (-71, 93);
+        let mut mask = tiny_skia::Mask::new(MASK_WIDTH as u32, HEIGHT as u32).unwrap();
+        for (y, row) in mask.data_mut().chunks_exact_mut(MASK_WIDTH).enumerate() {
+            let cover = y.wrapping_sub(top) as u8;
+            row.fill(cover);
+            // Also exercise blocks with mixed coverage and a partial final block.
+            row[left + 2] ^= 128;
+            row[MASK_WIDTH - 2] ^= 128;
+        }
+        let mut actual = Pixmap::new(WIDTH as u32, HEIGHT as u32).unwrap();
+        for (i, pixel) in actual.data_mut().chunks_exact_mut(4).enumerate() {
+            let alpha = [0, 127, 255][i % 3];
+            pixel.copy_from_slice(&[0, alpha / 2, alpha, alpha]);
+        }
+        let mut expected = actual.clone();
+        for (y, row) in expected
+            .data_mut()
+            .chunks_exact_mut(WIDTH * 4)
+            .enumerate()
+            .skip(top)
+        {
+            for (x, pixel) in row
+                .chunks_exact_mut(4)
+                .enumerate()
+                .take(MASK_WIDTH)
+                .skip(left)
+            {
+                let cover = mask.data()[y * MASK_WIDTH + x];
+                let alpha = i32::from(pixel[3]);
+                if cover == 0 || alpha == 0 {
+                    continue;
+                }
+                let (px, py) = ((x as i32 + ox) as u32, (y as i32 + oy) as u32);
+                let mut z = px.wrapping_mul(0x8DA6_B343) ^ py.wrapping_mul(0xD816_3841);
+                z ^= z >> 13;
+                z = z.wrapping_mul(0x9E37_79B1);
+                z ^= z >> 16;
+                let noise = ((z & 0xFF) as i32 - 128) * 2 * i32::from(cover) / (128 * 255);
+                for channel in &mut pixel[..3] {
+                    *channel = (i32::from(*channel) + noise).clamp(0, alpha) as u8;
+                }
+            }
+        }
+        apply_gradient_dither(&mut actual, &mask, (ox, oy), [left as u32, top as u32]);
+        for (y, (actual, expected)) in actual
+            .data()
+            .chunks_exact(WIDTH * 4)
+            .zip(expected.data().chunks_exact(WIDTH * 4))
+            .enumerate()
+        {
+            assert!(actual == expected, "dither differs at row {y}");
+        }
     }
 
     #[test]
