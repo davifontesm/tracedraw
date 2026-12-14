@@ -10,6 +10,8 @@ pub mod halftone;
 mod drag_dest;
 mod image_cache;
 mod render_memory;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod stroke_profile;
 mod text_strips;
 pub use text_strips::{set_tiny_text_strips, tiny_text_strips, with_tiny_text_strips_here};
 mod quick_curves;
