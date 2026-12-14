@@ -1,0 +1,94 @@
+name: CDR text blend validation
+
+on:
+  push:
+    branches: [codex/test-cdr-text-blend]
+
+permissions:
+  contents: read
+
+env:
+  BASE_REVISION: f198c21674b60301db44e09dace6a1a4fe52fa6d
+  BLEND_TEST: blend_link::tests::a_text_blend_survives_saving_and_opening_as_cdr
+
+jobs:
+  blend:
+    name: CDR text blend (${{ matrix.variant }})
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [reproduce, fixed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Reproduce the old measurement across font engine registration
+        if: matrix.variant == 'reproduce'
+        shell: bash
+        run: |
+          git switch --detach "$BASE_REVISION"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("apps/tracedraw/src/blend_link.rs")
+          code = source.read_text()
+          anchor = "        let again: Vec<Rect> = steps_of(&back, a).iter().map(|s| s.bounds()).collect();\n"
+          assert code.count(anchor) == 1
+          before = (
+              "        let request = tracedraw_core::document::text_outline::TextRequest::from_kind(\n"
+              "            &shapes[0].kind,\n"
+              "        ).unwrap();\n"
+              "        let engine_ready = || tracedraw_core::document::text_outline::prepare_key(&request).is_some();\n"
+              '        assert!(!engine_ready(), "the first measurement uses the fallback box");\n'
+          )
+          after = (
+              "        tracedraw_text::install();\n"
+              '        assert!(engine_ready(), "the second measurement uses font outlines");\n'
+          )
+          code = code.replace(anchor, before + anchor)
+          move_end = (
+              "        back.select(vec![b]);\n"
+              "        assert_eq!(back.selected_blends().len(), 1);\n"
+              "        back.run(Command::TransformShapes {\n"
+          )
+          assert code.count(move_end) == 1
+          code = code.replace(move_end, after + move_end)
+          assertion = "        assert!(moved[10].center().y > again[10].center().y + 15.0);"
+          assert code.count(assertion) == 1
+          code = code.replace(
+              assertion,
+              '        eprintln!("midpoint y: fallback={}, outline after move={}", '
+              'again[10].center().y, moved[10].center().y);\n' + assertion,
+          )
+          source.write_text(code)
+          PY
+          cargo test --locked -p tracedraw --lib --no-run
+          set +e
+          cargo test --locked -p tracedraw --lib "$BLEND_TEST" -- --exact --nocapture --test-threads=1 \
+            2>&1 | tee "$RUNNER_TEMP/text-blend-baseline.log"
+          result=${PIPESTATUS[0]}
+          set -e
+          test "$result" -eq 101
+          grep -F 'assertion failed: moved[10].center().y > again[10].center().y + 15.0' \
+            "$RUNNER_TEMP/text-blend-baseline.log"
+      - name: Verify the fixed test alone
+        if: matrix.variant == 'fixed'
+        run: cargo test --locked -p tracedraw --lib "$BLEND_TEST" -- --exact --nocapture --test-threads=1
+      - name: Verify the same group of tests as the failed upstream job
+        if: matrix.variant == 'fixed'
+        shell: bash
+        run: |
+          cargo test --locked -p tracedraw --lib -- --list --format terse \
+            | sed -n 's/: test$//p' | sort > "$RUNNER_TEMP/all.txt"
+          awk 'NR % 4 == 3' "$RUNNER_TEMP/all.txt" > "$RUNNER_TEMP/shard.txt"
+          grep -Fx "$BLEND_TEST" "$RUNNER_TEMP/shard.txt"
+          xargs -a "$RUNNER_TEMP/shard.txt" cargo test --locked -p tracedraw --lib -- --exact
