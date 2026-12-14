@@ -1,0 +1,55 @@
+name: One-pixel stroke baseline
+
+on:
+  push:
+    branches: [test/stroke-raster-5773-baseline]
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stroke-raster-profile
+      - name: Check the phase split and profile main
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p tracedraw-render --lib split_stroke_phases_match_the_rasterizer
+          STROKE_PROFILE_RGBA="$RUNNER_TEMP/main-rgba" cargo test --locked --release -p tracedraw-render --lib profile_one_pixel_strokes -- --ignored --nocapture | tee "$RUNNER_TEMP/main.txt"
+      - name: Profile v0.60.2 with the same fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp crates/render/src/stroke_profile.rs "$RUNNER_TEMP/stroke_profile.rs"
+          git fetch --depth=1 https://github.com/tracedraw/tracedraw.git refs/tags/v0.60.2
+          git switch --detach 'FETCH_HEAD^{}'
+          cp "$RUNNER_TEMP/stroke_profile.rs" crates/render/src/stroke_profile.rs
+          printf '\n#[cfg(test)]\nmod stroke_profile;\n' >> crates/render/src/lib.rs
+          STROKE_PROFILE_RGBA="$RUNNER_TEMP/release-rgba" cargo test --locked --release -p tracedraw-render --lib profile_one_pixel_strokes -- --ignored --nocapture | tee "$RUNNER_TEMP/release.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stroke-raster-baseline-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/main.txt
+            ${{ runner.temp }}/main-rgba
+            ${{ runner.temp }}/release.txt
+            ${{ runner.temp }}/release-rgba
