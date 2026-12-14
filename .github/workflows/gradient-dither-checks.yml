@@ -1,0 +1,96 @@
+name: Gradient dither checks
+
+on:
+  push:
+    branches: [codex/test-gradient-dither-6276-checks]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Workspace libraries and renderer WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace --exclude tracedraw
+      - run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+      - run: cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+        if: success() || failure()
+
+  test-lints:
+    name: Compare strict renderer test diagnostics with the baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Collect test diagnostics from both revisions
+        shell: bash
+        run: |
+          baseline="$RUNNER_TEMP/lint-base-checkout"
+          git worktree add --detach "$baseline" HEAD~2
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          for revision in before after; do
+            checkout="$GITHUB_WORKSPACE"
+            if [[ "$revision" == before ]]; then
+              checkout="$baseline"
+            fi
+            cd "$checkout"
+            status=0
+            cargo clippy --locked -p tracedraw-render --tests --message-format=json \
+              -- -D warnings > "$RUNNER_TEMP/$revision.jsonl" || status=$?
+            echo "$status" > "$RUNNER_TEMP/$revision.status"
+          done
+      - name: Verify the patch adds no diagnostics
+        shell: bash
+        run: |
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import collections
+          import json
+          import sys
+          from pathlib import Path
+
+          output = Path(sys.argv[1])
+
+          def diagnostics(revision):
+              results = collections.Counter()
+              with (output / f"{revision}.jsonl").open() as log:
+                  for line in log:
+                      entry = json.loads(line)
+                      if entry.get("reason") != "compiler-message":
+                          continue
+                      message = entry["message"]
+                      if message["level"] not in {"error", "warning"}:
+                          continue
+                      spans = tuple(
+                          (span["file_name"], tuple(line["text"] for line in span["text"]))
+                          for span in message["spans"] if span["is_primary"]
+                      )
+                      if spans:
+                          code = (message.get("code") or {}).get("code")
+                          results[(code, message["message"], spans)] += 1
+              status = int((output / f"{revision}.status").read_text())
+              print(f"{revision}: status {status}, {results.total()} diagnostics")
+              if status and not results:
+                  raise SystemExit(f"{revision} failed without comparable source diagnostics")
+              return results
+
+          before, after = diagnostics("before"), diagnostics("after")
+          for (lint, message, spans), count in after.items():
+              print(f"{count} {lint}: {message}")
+              for file, context in spans:
+                  print(f"  {file}: {' '.join(context).strip()}")
+          if new := after - before:
+              raise SystemExit(f"New diagnostics: {new}")
+          print("No new diagnostics in the renderer tests.")
+          PY
