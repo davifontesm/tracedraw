@@ -1,0 +1,61 @@
+name: Font list visual validation
+
+on:
+  push:
+    branches: [codex/font-variant-chevron-ci]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  visual:
+    name: Visual test (${{ matrix.script }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [smoke_edit, monkey]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Check binary provenance
+        run: test "$(git rev-parse HEAD^)" = a04520620d00e2bac1dea5489ff7ef1040190dd9
+      - uses: actions/download-artifact@v4
+        with:
+          name: tracedraw-font-list-linux-x86_64
+          path: target/debug
+          github-token: ${{ github.token }}
+          run-id: 49370511763
+      - name: Install visual test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb x11-utils libgl1-mesa-dri libxkbcommon-x11-0 python3-xlib imagemagick fonts-liberation
+      - name: Drive the Linux binary
+        shell: bash
+        env:
+          TEST_SCRIPT: ${{ matrix.script }}
+          PYTHONPATH: /usr/lib/python3/dist-packages
+          MONKEY_SEED: 6329
+          TRACEDRAW_SHOTS: ${{ runner.temp }}/visual
+        run: |
+          chmod +x target/debug/tracedraw
+          mkdir -p "$TRACEDRAW_SHOTS"
+          getconf GNU_LIBC_VERSION
+          ldd -v target/debug/tracedraw 2>&1 | tee "$TRACEDRAW_SHOTS/linker.log"
+          if grep -F 'not found' "$TRACEDRAW_SHOTS/linker.log"; then exit 1; fi
+          scripts/visual/run.sh "scripts/visual/$TEST_SCRIPT.py" | tee "$TRACEDRAW_SHOTS/driver.log"
+          grep -Fx 'app still running' "$TRACEDRAW_SHOTS/driver.log"
+          test -f "$TRACEDRAW_SHOTS/app.log"
+          if grep -Ein 'DEAD|panic|Traceback' "$TRACEDRAW_SHOTS/driver.log" "$TRACEDRAW_SHOTS/app.log"; then exit 1; fi
+          case "$TEST_SCRIPT" in
+            smoke_edit) test -s "$TRACEDRAW_SHOTS/smoke_edit_end.png" ;;
+            monkey) grep -Fx 'survived 150 actions' "$TRACEDRAW_SHOTS/driver.log" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: font-list-visual-${{ matrix.script }}
+          path: ${{ runner.temp }}/visual/
