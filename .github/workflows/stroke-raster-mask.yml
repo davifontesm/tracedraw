@@ -1,0 +1,76 @@
+name: Compare one-pixel stroke rasterization
+
+on:
+  push:
+    branches: [test/stroke-raster-5773-mask]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy,rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stroke-raster-profile
+      - name: Build both releases and check split rasterization
+        shell: bash
+        run: |
+          set -euo pipefail
+          build() {
+            local label="$1" revision="$2"
+            git switch --detach "$revision"
+            cargo test --locked --release -p tracedraw-render --lib --no-run --message-format=json > "$RUNNER_TEMP/$label.json"
+            local executable
+            executable=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/$label.json")
+            cp "$executable" "$RUNNER_TEMP/$label-render.exe"
+            "$RUNNER_TEMP/$label-render.exe" --exact stroke_profile::split_stroke_phases_match_the_rasterizer
+          }
+          build before HEAD^^
+          build after "${GITHUB_SHA}^"
+      - name: Compare raw RGBA and run three alternating benchmark trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for trial in 1 2 3; do
+            order=(before after)
+            if (( trial % 2 == 0 )); then
+              order=(after before)
+            fi
+            for label in "${order[@]}"; do
+              STROKE_PROFILE_RGBA="$RUNNER_TEMP/$label-rgba" "$RUNNER_TEMP/$label-render.exe" --exact stroke_profile::profile_one_pixel_strokes --ignored --nocapture | tee "$RUNNER_TEMP/$label-$trial.txt"
+            done
+            diff -qr "$RUNNER_TEMP/before-rgba" "$RUNNER_TEMP/after-rgba"
+            echo "Raw premultiplied RGBA matches on trial $trial"
+          done
+      - name: Renderer tests, lints and WebAssembly
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo test --locked -p tracedraw-render
+          cargo clippy --locked -p tracedraw-render --tests -- -D warnings
+          cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one-pixel-stroke-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/before-*.txt
+            ${{ runner.temp }}/after-*.txt
