@@ -1,0 +1,119 @@
+name: Hindi PDF font validation
+run-name: Hindi PDF font validation after reactivation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/hindi-pdf-1806]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hindi-pdf-font-validation
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  standard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: hindi-pdf-standard
+          cache-on-failure: true
+      - run: cargo test --locked --workspace --exclude tracedraw
+      - run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+      - run: cargo clippy --locked -p tracedraw-io --tests
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: hindi-pdf-web
+      - run: cargo check --locked --target wasm32-unknown-unknown -p tracedraw
+
+  comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: hindi-pdf-compare
+          cache-on-failure: true
+      - name: Install the alternate Noto face
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-core
+          fc-match -f '%{family} %{style} %{fontversion} %{file}\n' 'Noto Sans Devanagari'
+      - name: Compare the original fixture, a consistent fixture, and the importer fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          patch=$(git rev-parse HEAD^)
+          base=$(git rev-parse "$patch^")
+          fixture=crates/io/tests/devanagari_pdf.rs
+          cp .github/ci/hindi_pdf_instrument.py "$RUNNER_TEMP/"
+          git diff "$base" "$patch" -- "$fixture" > "$RUNNER_TEMP/fixture.diff"
+          cmd=(cargo test --locked --release -p tracedraw-io --test devanagari_pdf)
+          check_baseline() {
+            local label="$1"
+            set +e
+            "${cmd[@]}" -- --test-threads=1 --show-output 2>&1 | tee "$RUNNER_TEMP/$label.log"
+            local code=${PIPESTATUS[0]}
+            set -e
+            grep -Eq '^test result: (ok|FAILED)\.' "$RUNNER_TEMP/$label.log"
+            echo "$label exit code: $code"
+          }
+          git switch --detach "$base"
+          python3 "$RUNNER_TEMP/hindi_pdf_instrument.py"
+          check_baseline original
+          grep -q 'shaped_with_embedded_bytes=false' "$RUNNER_TEMP/original.log"
+          git restore -- "$fixture"
+
+          git apply "$RUNNER_TEMP/fixture.diff"
+          python3 "$RUNNER_TEMP/hindi_pdf_instrument.py"
+          check_baseline consistent
+          grep -q 'shaped_with_embedded_bytes=true' "$RUNNER_TEMP/consistent.log"
+          git restore -- "$fixture"
+
+          git switch --detach "$patch"
+          python3 "$RUNNER_TEMP/hindi_pdf_instrument.py"
+          "${cmd[@]}" -- --test-threads=1 --show-output | tee "$RUNNER_TEMP/fixed.log"
+          grep -q 'shaped_with_embedded_bytes=true' "$RUNNER_TEMP/fixed.log"
+          cargo test --locked --release -p tracedraw-io --lib pdf_indic
+          cargo test --locked --release -p tracedraw-io --lib pdf_import
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hindi-pdf-before-after
+          path: |
+            ${{ runner.temp }}/original.log
+            ${{ runner.temp }}/consistent.log
+            ${{ runner.temp }}/fixed.log
