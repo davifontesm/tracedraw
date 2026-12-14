@@ -69,6 +69,8 @@ fn median(repeat: u32, mut frame: impl FnMut()) -> Duration {
 fn adaptive_mesh_validation() {
     let output = std::path::PathBuf::from(std::env::var_os("MESH_VALIDATION_OUTPUT").unwrap());
     std::fs::create_dir_all(&output).unwrap();
+    let revision = std::env::var("MESH_VALIDATION_REVISION").unwrap();
+    assert_eq!(USES_BOUNDARY_CACHE, revision == "after");
     for (label, mut mesh, transform, w, h, repeat, small) in [
         (
             "curved-edge",
@@ -144,11 +146,10 @@ fn adaptive_mesh_validation() {
         }
         let direct_evaluations: usize = steps.iter().map(|&(k, n)| 4 * (k + 1).pow(2) * n).sum();
         let reused_evaluations: usize = steps.iter().map(|&(k, n)| 4 * (k + 1) * n).sum();
-        let revision = std::env::var("MESH_VALIDATION_REVISION").unwrap();
-        let evaluations = if revision == "before" {
-            direct_evaluations
-        } else {
+        let evaluations = if USES_BOUNDARY_CACHE {
             reused_evaluations
+        } else {
+            direct_evaluations
         };
         let mut pixmap = Pixmap::new(w, h).unwrap();
         rasterise_mesh(&mesh, transform, &mut pixmap);

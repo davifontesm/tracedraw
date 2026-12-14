@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MESH_BASE_REVISION: f198c21674b60301db44e09dace6a1a4fe52fa6d
+
 jobs:
   checks:
     name: Renderer tests, Clippy and WebAssembly
@@ -28,14 +31,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
       - name: Prepare equivalent validation binaries
         shell: bash
         run: |
-          git worktree add --detach "$RUNNER_TEMP/mesh-before" HEAD~2
-          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          git worktree add --detach "$RUNNER_TEMP/mesh-before" "$MESH_BASE_REVISION"
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -54,18 +56,30 @@ jobs:
               )
               code += '\n#[cfg(test)]\nmod adaptive_mesh_validation;\n'
               source.write_text(code)
-              source.with_name("adaptive_mesh_validation.rs").write_text(harness)
+              uses_boundary_cache = "let p = patch.blend(u, v," in code
+              assert uses_boundary_cache == (workspace == root)
+              value = "true" if uses_boundary_cache else "false"
+              source.with_name("adaptive_mesh_validation.rs").write_text(
+                  harness + f"\nconst USES_BOUNDARY_CACHE: bool = {value};\n",
+              )
           PY
           for revision in before after; do
             if [[ "$revision" == before ]]; then
               cd "$RUNNER_TEMP/mesh-before"
+              export CARGO_TARGET_DIR="$RUNNER_TEMP/mesh-before-target"
             else
               cd "$GITHUB_WORKSPACE"
+              export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
             fi
             cargo test --locked --release -p tracedraw-render --lib --no-run --message-format=json > "$RUNNER_TEMP/mesh-cargo.json"
             binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/mesh-cargo.json")
             cp "$binary" "$RUNNER_TEMP/mesh-test-$revision"
           done
+          sha256sum "$RUNNER_TEMP/mesh-test-before" "$RUNNER_TEMP/mesh-test-after"
+          if cmp -s "$RUNNER_TEMP/mesh-test-before" "$RUNNER_TEMP/mesh-test-after"; then
+            echo "::error::The comparison requires different renderer binaries"
+            exit 1
+          fi
       - name: Compare exact output and release timings on the same runner
         shell: bash
         run: |
@@ -99,7 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
       - name: Linux system libraries
@@ -110,14 +124,25 @@ jobs:
       - name: Compare frame timings in release builds
         shell: bash
         run: |
-          git worktree add --detach "$RUNNER_TEMP/frame-before" HEAD~2
+          git worktree add --detach "$RUNNER_TEMP/frame-before" "$MESH_BASE_REVISION"
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
           for revision in before after; do
             if [[ "$revision" == before ]]; then
               cd "$RUNNER_TEMP/frame-before"
             else
               cd "$GITHUB_WORKSPACE"
+              cargo clean --release -p tracedraw-render
             fi
+            cargo test --locked --release -p tracedraw --lib --no-run --message-format=json > "$RUNNER_TEMP/frame-cargo.json"
+            binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/frame-cargo.json")
+            cp "$binary" "$RUNNER_TEMP/frame-test-$revision"
+          done
+          sha256sum "$RUNNER_TEMP/frame-test-before" "$RUNNER_TEMP/frame-test-after"
+          if cmp -s "$RUNNER_TEMP/frame-test-before" "$RUNNER_TEMP/frame-test-after"; then
+            echo "::error::The comparison requires different app binaries"
+            exit 1
+          fi
+          for revision in before after; do
             echo "Frame benchmark: $revision"
-            cargo test --locked --release -p tracedraw --lib -- --ignored frame_times_of_a_zoom_burst --nocapture --test-threads=1
+            "$RUNNER_TEMP/frame-test-$revision" --ignored frame_times_of_a_zoom_burst --nocapture --test-threads=1
           done
