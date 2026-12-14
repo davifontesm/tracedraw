@@ -1,0 +1,75 @@
+name: Gradient dither 4K validation
+
+on:
+  push:
+    branches: [codex/test-gradient-dither-6276-full-blocks]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Renderer tests, Clippy and WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p tracedraw-render
+      - run: cargo clippy --locked -p tracedraw-render --tests -- -D warnings
+      - run: cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+
+  compare:
+    name: Compare 4K frame timings and RGBA bytes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the same benchmark against both revisions
+        shell: bash
+        run: |
+          baseline="$RUNNER_TEMP/dither-base-checkout"
+          executables="$RUNNER_TEMP/dither-executables"
+          git worktree add --detach "$baseline" HEAD~2
+          mkdir -p "$executables"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          for revision in before after; do
+            workspace="$GITHUB_WORKSPACE"
+            if [[ "$revision" == before ]]; then
+              workspace="$baseline"
+            fi
+            cd "$workspace"
+            echo "$revision: $(git rev-parse HEAD)"
+            mkdir -p crates/render/tests
+            cp "$GITHUB_WORKSPACE/.github/validation/gradient_dither_frames.rs" crates/render/tests/
+            cargo test --locked --release -p tracedraw-render --test gradient_dither_frames \
+              --no-run --message-format=json > "$RUNNER_TEMP/dither-cargo.json"
+            binary=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "gradient_dither_frames" and .executable != null) | .executable' "$RUNNER_TEMP/dither-cargo.json")
+            install -T "$binary" "$executables/$revision"
+          done
+      - name: Interleave measurements and compare exact output
+        shell: bash
+        run: |
+          results="$RUNNER_TEMP/dither-results"
+          executables="$RUNNER_TEMP/dither-executables"
+          for entry in before/1 after/1 after/2 before/2; do
+            echo "::group::$entry"
+            output="$results/$entry"
+            DITHER_OUTPUT="$output" "$executables/${entry%/*}" \
+              --exact gradient_dither_4k_frames --nocapture --test-threads=1
+            for file in narrow-ribbon wide-ribbon full-rectangle; do
+              test "$(wc -c < "$output/$file.rgba")" -eq "$((3840 * 2160 * 4))"
+            done
+            echo "::endgroup::"
+          done
+          cd "$results"
+          diff -rq before/1 after/1
+          diff -rq before/2 after/2
+          diff -rq after/1 after/2
+          sha256sum after/1/*.rgba
