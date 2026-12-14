@@ -107,8 +107,14 @@ fn stroke_samples(doc: &Document, opts: &RenderOptions) -> Vec<StrokeSample> {
                 Transform::identity(),
                 None,
             );
-            let (paint, stroke) = renderer.stroke_paint(shape.stroke.as_ref().unwrap(), shape.transform);
-            StrokeSample { layer, path, paint, stroke }
+            let (paint, stroke) =
+                renderer.stroke_paint(shape.stroke.as_ref().unwrap(), shape.transform);
+            StrokeSample {
+                layer,
+                path,
+                paint,
+                stroke,
+            }
         })
         .collect()
 }
@@ -128,7 +134,15 @@ fn contours(samples: &[StrokeSample]) -> Vec<Option<SkPath>> {
 fn raster(samples: &[StrokeSample], contours: &[Option<SkPath>], layers: &mut [Pixmap]) {
     for ((s, contour), layer) in samples.iter().zip(contours).zip(layers) {
         if let Some(contour) = contour {
-            layer.fill_path(contour, &s.paint, FillRule::Winding, Transform::identity(), None);
+            if !short_stroke::paint_for_profile(layer, contour, &s.paint) {
+                layer.fill_path(
+                    contour,
+                    &s.paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
+            }
         } else {
             layer.stroke_path(&s.path, &s.paint, &s.stroke, Transform::identity(), None);
         }
@@ -145,7 +159,60 @@ fn split_stroke_phases_match_the_rasterizer() {
         for (i, (s, split)) in shapes.iter().zip(layers).enumerate() {
             let mut reference = s.layer.clone();
             reference.stroke_path(&s.path, &s.paint, &s.stroke, Transform::identity(), None);
-            assert!(reference.data() == split.data(), "{case}, shape {i}");
+            assert!(
+                reference.data() == split.data(),
+                "{case}, shape {i}, raster phase"
+            );
+            let mut actual = s.layer.clone();
+            let used_mask = short_stroke::try_draw(&mut actual, &s.path, &s.paint, &s.stroke);
+            assert_eq!(
+                used_mask,
+                opts.anti_alias && s.stroke.width > 1.0,
+                "{case}, shape {i}"
+            );
+            if used_mask {
+                assert!(
+                    reference.data() == actual.data(),
+                    "{case}, shape {i}, complete stroke"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn coverage_mask_keeps_open_stroke_caps_and_joins() {
+    let mut builder = PathBuilder::new();
+    builder.move_to(-2.5, 18.125);
+    builder.cubic_to(6.0, -1.0, 25.5, 4.75, 31.625, 3.25);
+    builder.line_to(19.125, 6.625);
+    builder.line_to(14.0, 33.75);
+    let path = builder.finish().unwrap();
+    let mut backdrop = Pixmap::new(37, 29).unwrap();
+    for (i, pixel) in backdrop.pixels_mut().iter_mut().enumerate() {
+        let alpha = (i % 256) as u8;
+        *pixel = tiny_skia::ColorU8::from_rgba(203, (i % 137) as u8, 41, alpha).premultiply();
+    }
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(249, 60, 127, 255);
+    for width in [1.0_f32.next_up(), 1.125, 2.0] {
+        for line_cap in [LineCap::Butt, LineCap::Square, LineCap::Round] {
+            for line_join in [LineJoin::Miter, LineJoin::Bevel, LineJoin::Round] {
+                let stroke = SkStroke {
+                    width,
+                    line_cap,
+                    line_join,
+                    ..Default::default()
+                };
+                let mut reference = backdrop.clone();
+                reference.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                let mut masked = backdrop.clone();
+                assert!(short_stroke::try_draw(&mut masked, &path, &paint, &stroke));
+                assert!(
+                    reference.data() == masked.data(),
+                    "{width}, {line_cap:?}, {line_join:?}"
+                );
+            }
         }
     }
 }

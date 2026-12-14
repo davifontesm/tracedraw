@@ -10,6 +10,7 @@ pub mod halftone;
 mod drag_dest;
 mod image_cache;
 mod render_memory;
+mod short_stroke;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod stroke_profile;
 mod text_strips;
@@ -3840,8 +3841,10 @@ impl Renderer<'_> {
                     _ => None,
                 };
                 let sk = culled.as_ref().or(cut.as_ref()).unwrap_or(sk);
-                self.pixmap
-                    .stroke_path(sk, &paint, &sk_stroke, Transform::identity(), None);
+                if !short_stroke::try_draw(self.pixmap, sk, &paint, &sk_stroke) {
+                    self.pixmap
+                        .stroke_path(sk, &paint, &sk_stroke, Transform::identity(), None);
+                }
             }
             for head in tracedraw_core::style::arrowhead_paths(page_path, stroke) {
                 if let Some(hp) = to_sk_path_in(self.screen, &head) {
