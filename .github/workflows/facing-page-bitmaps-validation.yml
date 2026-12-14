@@ -1,0 +1,80 @@
+name: Facing page bitmap validation
+
+on:
+  push:
+    branches: [codex/test-facing-page-bitmaps]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: facing-page-bitmap-regression
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Multipage tests
+        run: cargo test --locked -p tracedraw --lib multipage::tests -- --nocapture
+      - name: Build the desktop application
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: cargo build --locked -p tracedraw
+      - name: Pack the Linux test binary
+        run: tar -C target/debug -czf "$RUNNER_TEMP/tracedraw-facing-page-bitmaps.tar.gz" tracedraw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-facing-page-bitmaps-linux-x86_64
+          path: ${{ runner.temp }}/tracedraw-facing-page-bitmaps.tar.gz
+
+  libraries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: facing-page-bitmap-libraries
+      - run: cargo test --locked --workspace --exclude tracedraw
+      - run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+
+  frame-times:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: facing-page-bitmap-release
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Compare multipage zoom frame times on the same runner
+        run: |
+          fixed=$(git rev-parse HEAD^)
+          base=$(git rev-parse HEAD^^)
+          for revision in "$base" "$fixed"; do
+            git switch --detach "$revision"
+            echo "Revision $revision"
+            cargo test --locked --release -p tracedraw --lib frame_times_of_a_multipage_zoom \
+              -- --ignored --nocapture
+          done
