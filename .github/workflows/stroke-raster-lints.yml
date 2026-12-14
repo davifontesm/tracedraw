@@ -1,0 +1,43 @@
+name: One-pixel stroke library and browser checks
+
+on:
+  push:
+    branches: [test/stroke-raster-5773-lints]
+
+permissions:
+  contents: read
+
+jobs:
+  renderer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy,rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stroke-raster-lints
+      - name: Format, official library lint policy and browser target
+        run: |
+          rustfmt --edition 2024 --check crates/render/src/stroke_profile.rs crates/render/src/short_stroke.rs
+          cargo clippy --locked -p tracedraw-render --lib -- -D warnings
+          cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+      - name: Check for new test lint warnings
+        shell: bash
+        run: |
+          set -euo pipefail
+          warnings() {
+            cargo clippy --locked -p tracedraw-render --tests --message-format=json |
+              jq -r 'select(.reason == "compiler-message" and .message.level == "warning" and .message.code != null) | [.message.code.code, .message.message] | @tsv' |
+              sort
+          }
+          warnings > "$RUNNER_TEMP/after.txt"
+          git switch --detach HEAD^^^
+          warnings > "$RUNNER_TEMP/before.txt"
+          diff -u "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt"
