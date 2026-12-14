@@ -1,0 +1,123 @@
+name: Adaptive mesh validation
+
+on:
+  push:
+    branches: [codex/test-adaptive-mesh-boundary-samples]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Renderer tests, Clippy and WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace --exclude tracedraw
+      - run: cargo clippy --locked --workspace --exclude tracedraw -- -D warnings
+      - run: cargo check --locked -p tracedraw-render --target wasm32-unknown-unknown
+
+  compare:
+    name: Compare crop pixels, vertices and renderer timings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Prepare equivalent validation binaries
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/mesh-before" HEAD~2
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"])
+          before = Path(os.environ["RUNNER_TEMP"]) / "mesh-before"
+          harness = (root / ".github/validation/adaptive_mesh.rs").read_text()
+          anchor = "        let k = (k as usize).min(MESH_LEAF_SUBDIVISIONS);\n"
+          for workspace in (before, root):
+              source = workspace / "crates/render/src/lib.rs"
+              code = source.read_text()
+              assert code.count(anchor) == 1
+              code = code.replace(
+                  anchor,
+                  anchor + "        #[cfg(test)]\n        adaptive_mesh_validation::record_leaf(k);\n",
+              )
+              code += '\n#[cfg(test)]\nmod adaptive_mesh_validation;\n'
+              source.write_text(code)
+              source.with_name("adaptive_mesh_validation.rs").write_text(harness)
+          PY
+          for revision in before after; do
+            if [[ "$revision" == before ]]; then
+              cd "$RUNNER_TEMP/mesh-before"
+            else
+              cd "$GITHUB_WORKSPACE"
+            fi
+            cargo test --locked --release -p tracedraw-render --lib --no-run --message-format=json > "$RUNNER_TEMP/mesh-cargo.json"
+            binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable != null) | .executable' "$RUNNER_TEMP/mesh-cargo.json")
+            cp "$binary" "$RUNNER_TEMP/mesh-test-$revision"
+          done
+      - name: Compare exact output and release timings on the same runner
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mesh-results"
+          cd "$RUNNER_TEMP/mesh-results"
+          for entry in before/1 after/1 after/2 before/2; do
+            revision=${entry%/*}
+            MESH_VALIDATION_REVISION="$revision" MESH_VALIDATION_OUTPUT="$entry" \
+              "$RUNNER_TEMP/mesh-test-$revision" --exact adaptive_mesh_validation::adaptive_mesh_validation \
+              --ignored --nocapture --test-threads=1
+            test -s "$entry/curved-edge.png"
+            test -s "$entry/curved-edge.vertices"
+          done
+          diff -rq before/1 after/1
+          diff -rq before/2 after/2
+          sha256sum after/1/*
+          echo 'All three crops and their triangle streams match byte for byte.'
+          for revision in before after; do
+            echo "Repository mesh benchmark: $revision"
+            "$RUNNER_TEMP/mesh-test-$revision" --ignored mesh_memory_at_high_zoom --nocapture --test-threads=1
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-mesh-crops
+          path: ${{ runner.temp }}/mesh-results/*/1/*.png
+
+  frames:
+    name: Compare the repository zoom frame benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev
+      - name: Compare frame timings in release builds
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/frame-before" HEAD~2
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          for revision in before after; do
+            if [[ "$revision" == before ]]; then
+              cd "$RUNNER_TEMP/frame-before"
+            else
+              cd "$GITHUB_WORKSPACE"
+            fi
+            echo "Frame benchmark: $revision"
+            cargo test --locked --release -p tracedraw --lib -- --ignored frame_times_of_a_zoom_burst --nocapture --test-threads=1
+          done
