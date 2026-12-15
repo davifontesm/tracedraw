@@ -3899,6 +3899,7 @@ options.show_page_border = "Montri paĝrandon" # mt
 options.show_recent_fonts = "Montri lastatempe uzitajn tiparojn" # mt
 options.show_rulers = "Montri liniilojn" # mt
 options.show_snap_marks = "Montri markojn de algluiĝaj lokoj" # mt
+options.alternate_splash = "Alternativa startekrano"
 options.show_splash = "Montri bonvenan ekranon ĉe starto" # mt
 options.splash_seconds = "Teni ĝin sur la ekrano almenaŭ"
 options.show_tooltips = "Montri ilajn konsiletojn" # mt

@@ -3819,6 +3819,7 @@ options.show_page_border = "Pokaż krawędź strony"
 options.show_recent_fonts = "Pokaż ostatnio używane czcionki" # mt
 options.show_rulers = "Pokaż linijki"
 options.show_snap_marks = "Pokaż znaczniki miejsc przyciągania"
+options.alternate_splash = "Alternatywny ekran startowy"
 options.show_splash = "Pokaż ekran startowy podczas uruchamiania"
 options.splash_seconds = "Pokazuj co najmniej przez"
 options.show_tooltips = "Pokaż podpowiedzi"

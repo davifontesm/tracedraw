@@ -57,6 +57,7 @@ licensed MIT OR Apache-2.0. Regenerate from the repository root with
 | Layer visibility CDR27 parser fixtures and generator (#2862) | `crates/cdr/tests/fixtures/hidden-layers/` | Made for TraceDraw; original rectangles and generated chunk records, no source drawing data | MIT OR Apache-2.0 |
 | Picture import test files (a progressive RGB JPEG, a progressive CMYK JPEG, a palette PNG; a few flat colours each) | `apps/tracedraw/testdata/` | Made for TraceDraw's tests with a general-purpose imaging library | MIT OR Apache-2.0 |
 | Screenshots | `docs/images/` | TraceDraw itself, captured with `scripts/visual/readme_shots.sh` from drawings made for TraceDraw by `apps/tracedraw-cli/examples/showcase.rs`; their text is set in Inter and Lora (SIL Open Font License 1.1), fonts installed on the capture machine and not bundled | MIT OR Apache-2.0 |
+| Cutout splash artwork | `assets/splash/cutout.svg`, `assets/splash/cutout.png` | Original path artwork prepared for the first-impression proposal with Codex, with a wordmark and symbol based on existing TraceDraw branding; the PNG is a render of the SVG | MIT OR Apache-2.0 |
 | Select Same panel screenshot | `docs/images/select-same.png` | TraceDraw interface and an original drawing made for this contribution, captured and provided by the contributor | MIT OR Apache-2.0 |
 
 Not bundled on purpose: licensed spot colour libraries, third-party

@@ -3819,6 +3819,7 @@ options.show_page_border = "Seitenrand anzeigen"
 options.show_recent_fonts = "Zuletzt verwendete Schriften anzeigen" # mt
 options.show_rulers = "Lineale anzeigen"
 options.show_snap_marks = "Fangpunkt-Markierungen anzeigen"
+options.alternate_splash = "Alternativer Startbildschirm"
 options.show_splash = "Startbildschirm beim Programmstart anzeigen"
 options.splash_seconds = "Mindestens so lange anzeigen"
 options.show_tooltips = "QuickInfos anzeigen"

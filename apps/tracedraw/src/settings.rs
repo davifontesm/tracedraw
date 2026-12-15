@@ -707,6 +707,8 @@ pub struct Settings {
     /// Options > General: show the splash screen while TraceDraw starts.
     #[serde(default = "default_true")]
     pub show_splash: bool,
+    #[serde(default)]
+    pub alternate_splash: bool,
     /// Options > General: the least time, in seconds, the splash screen
     /// stays up so its name and version can be read (#4340); 0, the
     /// default, lets it go as soon as the program is ready.
@@ -4001,6 +4003,7 @@ impl Default for Settings {
             drawing_bar_compact: false,
             node_bar_one_transparency: false,
             show_splash: true,
+            alternate_splash: false,
             splash_seconds: 0.0,
             hardware_acceleration: true,
             gpu_adapter: String::new(),
@@ -5378,6 +5381,20 @@ mod tests {
             serde_json::from_str::<Settings>(&saved)
                 .unwrap()
                 .rounded_corners
+        );
+    }
+
+    #[test]
+    fn alternate_splash_is_opt_in() {
+        assert!(!Settings::default().alternate_splash);
+        let mut prefs: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!prefs.alternate_splash);
+        prefs.alternate_splash = true;
+        let saved = serde_json::to_string(&prefs).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&saved)
+                .unwrap()
+                .alternate_splash
         );
     }
 

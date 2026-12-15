@@ -3819,6 +3819,7 @@ options.show_page_border = "पृष्ठ सीमा दिखाएँ"
 options.show_recent_fonts = "हाल में उपयोग किए गए फ़ॉन्ट दिखाएँ" # mt
 options.show_rulers = "रूलर दिखाएँ"
 options.show_snap_marks = "स्नैप स्थान चिह्न दिखाएँ"
+options.alternate_splash = "वैकल्पिक स्टार्टअप स्क्रीन"
 options.show_splash = "शुरू होने पर स्प्लैश स्क्रीन दिखाएँ"
 options.splash_seconds = "स्क्रीन पर कम से कम इतनी देर रखें"
 options.show_tooltips = "टूलटिप दिखाएँ"

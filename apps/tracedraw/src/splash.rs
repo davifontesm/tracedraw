@@ -22,12 +22,22 @@ use crate::i18n::{tr, trf};
 use crate::settings::Settings;
 use crate::theme::FontLoad;
 use crate::ui::brand;
-use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Stroke, TextureHandle, Vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, TextureHandle, Vec2};
 use std::path::Path;
 use web_time::{Duration, Instant};
 
 /// The splash window's size in points.
 pub const SIZE: Vec2 = Vec2::new(640.0, 380.0);
+const CUTOUT_SIZE: Vec2 = Vec2::new(858.0, 431.0);
+
+pub fn size(alternate: bool) -> Vec2 {
+    if alternate {
+        CUTOUT_SIZE
+    } else {
+        SIZE
+    }
+}
+
 /// The main window's size when none was kept, and its minimum.
 pub const DEFAULT_SIZE: Vec2 = Vec2::new(1600.0, 950.0);
 /// Small enough for a 1280 x 720 screen with a taskbar, at any interface
@@ -109,7 +119,8 @@ pub struct Splash {
     /// Splash frames drawn, and the input time of the first one (#1911).
     frames: u32,
     first_time: Option<f64>,
-    icon: Option<TextureHandle>,
+    pub alternate: bool,
+    texture: Option<TextureHandle>,
     /// The least time the splash stays up, in seconds (Options > General,
     /// #4340): 0 lets it go as soon as the editor can be built.
     least_seconds: f64,
@@ -126,7 +137,7 @@ pub struct Splash {
 impl Splash {
     /// Start the splash: the bundled fonts at once, the system ones on a
     /// worker thread.
-    pub fn start(ctx: &egui::Context, file: Option<&Path>) -> Self {
+    pub fn start(ctx: &egui::Context, file: Option<&Path>, alternate: bool) -> Self {
         ctx.set_fonts(crate::theme::bundled_font_definitions());
         ctx.set_visuals(crate::theme::visuals());
         // The scan the program started (a thread of its own when that one
@@ -149,7 +160,12 @@ impl Splash {
             last_frame_drawn: false,
             frames: 0,
             first_time: None,
-            icon: brand::icon(ctx),
+            alternate,
+            texture: if alternate {
+                splash_texture(ctx)
+            } else {
+                brand::icon(ctx)
+            },
             least_seconds: 0.0,
             reset_requested: false,
             had_focus: false,
@@ -195,12 +211,13 @@ impl Splash {
             (self.font_list_ready)() && (self.frames_with_fonts.is_some() || !self.wait_for_fonts);
         let texts = !self.wait_for_fonts || self.frames_with_fonts.is_some_and(|n| n >= 1);
         let status = status_text(fonts_ready, self.file_name.as_deref());
-        paint(
+        let draw = if self.alternate { paint_cutout } else { paint };
+        draw(
             ui,
             progress(elapsed, fonts_ready),
             texts.then_some(status.as_str()),
             texts,
-            self.icon.as_ref(),
+            self.texture.as_ref(),
         );
         if fonts_ready {
             // The editor is built in the next frame, with this one on the
@@ -267,6 +284,110 @@ pub fn progress(elapsed: Duration, fonts_ready: bool) -> f32 {
     let eased = 1.0 - (1.0 - t) * (1.0 - t);
     let late = elapsed.saturating_sub(EASE_TIME).as_secs_f32() / CREEP_TIME.as_secs_f32();
     WAITING_FILL * eased + (CREEP_FILL - WAITING_FILL) * (1.0 - (-late * 1.1).exp())
+}
+
+/// The recut artwork with its mark, wordmark and progress track.
+fn splash_texture(ctx: &egui::Context) -> Option<TextureHandle> {
+    let image = image::load_from_memory(include_bytes!("../../../assets/splash/cutout.png"))
+        .ok()?
+        .to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    Some(ctx.load_texture(
+        "splash_art",
+        egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw()),
+        egui::TextureOptions::LINEAR,
+    ))
+}
+
+fn paint_cutout(
+    ui: &mut egui::Ui,
+    progress: f32,
+    status: Option<&str>,
+    texts: bool,
+    artwork: Option<&TextureHandle>,
+) {
+    let viewport = ui.max_rect();
+    let scale = (viewport.width() / CUTOUT_SIZE.x).min(viewport.height() / CUTOUT_SIZE.y);
+    let rect = Rect::from_center_size(viewport.center(), CUTOUT_SIZE * scale);
+    let painter = ui.painter_at(rect);
+    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * scale;
+    let left = 109.0;
+    let right = 378.0;
+    let text_color = Color32::from_rgb(0xB8, 0xC8, 0xE1);
+
+    if let Some(art) = artwork {
+        painter.image(
+            art.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    } else {
+        painter.rect_filled(
+            rect.shrink(25.0 * scale),
+            CornerRadius::same(18),
+            brand::BOTTOM,
+        );
+        painter.galley(
+            at(105.0, 199.0),
+            brand::name_galley(&painter, 52.0 * scale),
+            Color32::WHITE,
+        );
+    }
+    if texts {
+        painter.text(
+            at(108.0, 281.0),
+            Align2::LEFT_BOTTOM,
+            tr("dialog.about_tagline"),
+            FontId::proportional(15.0 * scale),
+            text_color,
+        );
+        let copyright = trf(
+            "dialog.about_copyright",
+            &[("name", env!("CARGO_PKG_AUTHORS"))],
+        );
+        painter.text(
+            at(left, 342.0),
+            Align2::LEFT_BOTTOM,
+            copyright,
+            FontId::proportional(10.5 * scale),
+            brand::FOOTNOTE,
+        );
+    }
+    if let Some(status) = status {
+        let status_area = Rect::from_min_max(at(left, 286.0), at(326.0, 307.0));
+        painter.with_clip_rect(status_area).text(
+            status_area.left_bottom(),
+            Align2::LEFT_BOTTOM,
+            status,
+            FontId::proportional(12.0 * scale),
+            text_color,
+        );
+    }
+    painter.text(
+        at(right, 307.0),
+        Align2::RIGHT_BOTTOM,
+        format!("v{}", env!("CARGO_PKG_VERSION")),
+        FontId::proportional(12.0 * scale),
+        text_color,
+    );
+
+    let fill = Rect::from_min_max(
+        at(left, 314.0),
+        at(egui::lerp(left..=right, progress.clamp(0.0, 1.0)), 317.0),
+    );
+    if fill.is_positive() {
+        let mut mesh = egui::Mesh::default();
+        let from = Color32::from_rgb(0x5D, 0xF0, 0xD3);
+        let to = Color32::from_rgb(0x92, 0x87, 0xFF);
+        mesh.colored_vertex(fill.left_top(), from);
+        mesh.colored_vertex(fill.right_top(), to);
+        mesh.colored_vertex(fill.right_bottom(), to);
+        mesh.colored_vertex(fill.left_bottom(), from);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        painter.add(mesh);
+    }
 }
 
 /// Paint the splash over the whole of `ui`. `texts` draws the tagline and
@@ -832,6 +953,29 @@ mod eframe_app_bundle;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternate_splash_uses_a_transparent_double_resolution_texture() {
+        assert_eq!(size(false), egui::vec2(640.0, 380.0));
+        let image = image::load_from_memory(include_bytes!("../../../assets/splash/cutout.png"))
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(
+            size(true) * 2.0,
+            egui::vec2(image.width() as f32, image.height() as f32)
+        );
+        assert_eq!(image.get_pixel(0, 0)[3], 0);
+        assert_eq!(image.get_pixel(400, 450)[3], 255);
+        let ctx = egui::Context::default();
+        let mut splash = Splash::start(&ctx, None, true);
+        assert!(splash.texture.is_some());
+        let mut out = ctx.run_ui(input(), |ui| {
+            splash.update(ui);
+        });
+        // This headless frame has no renderer to consume the texture updates.
+        out.textures_delta.clear();
+        assert!(!out.shapes.is_empty());
+    }
 
     /// The window carries TraceDraw's own icon, so the Windows taskbar of
     /// the portable build shows it and not egui's (#3244).
@@ -1594,7 +1738,7 @@ mod tests {
     fn a_splash_frame_draws_and_then_starts_the_editor() {
         crate::i18n::set_language("en");
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, Some(Path::new("/tmp/a.cdr")));
+        let mut splash = Splash::start(&ctx, Some(Path::new("/tmp/a.cdr")), false);
         splash.font_list_ready = || true;
         // The editor starts as soon as the last status has been drawn
         // once, with the fonts in or not, and the splash has been on the
@@ -1620,7 +1764,7 @@ mod tests {
         // Fast frames: the editor waits for the time.
         crate::i18n::set_language("en");
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, None);
+        let mut splash = Splash::start(&ctx, None, false);
         splash.font_list_ready = || true;
         // A frame every 1/256 s (exact in binary).
         let dt = 1.0 / 256.0;
@@ -1656,7 +1800,7 @@ mod tests {
         crate::i18n::set_language("en");
         let started_at = |least: f64| {
             let ctx = egui::Context::default();
-            let mut splash = Splash::start(&ctx, None).at_least(least);
+            let mut splash = Splash::start(&ctx, None, false).at_least(least);
             splash.font_list_ready = || true;
             let dt = 1.0 / 16.0;
             for n in 0..200u32 {
@@ -1682,7 +1826,7 @@ mod tests {
     fn the_editor_does_not_wait_for_system_fonts_the_language_does_not_need() {
         crate::i18n::set_language("en");
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, None);
+        let mut splash = Splash::start(&ctx, None, false);
         splash.font_list_ready = || true;
         assert!(!splash.wait_for_fonts);
         // Whatever the font thread has done, the editor starts in three
@@ -1707,7 +1851,7 @@ mod tests {
     fn the_editor_waits_for_the_font_list_with_the_splash_drawn() {
         crate::i18n::set_language("en");
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, None);
+        let mut splash = Splash::start(&ctx, None, false);
         splash.font_list_ready = || false;
         assert!(!splash.wait_for_fonts);
         for _ in 0..20 {
@@ -1744,7 +1888,7 @@ mod tests {
     fn a_language_that_needs_a_system_font_waits_for_it() {
         crate::i18n::set_language("en");
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, None);
+        let mut splash = Splash::start(&ctx, None, false);
         splash.font_list_ready = || true;
         splash.wait_for_fonts = true;
         let mut steps = Vec::new();
@@ -1765,7 +1909,7 @@ mod tests {
     #[test]
     fn f8_while_starting_asks_to_reset_the_settings() {
         let ctx = egui::Context::default();
-        let mut splash = Splash::start(&ctx, None);
+        let mut splash = Splash::start(&ctx, None, false);
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)),
             events: vec![egui::Event::Key {

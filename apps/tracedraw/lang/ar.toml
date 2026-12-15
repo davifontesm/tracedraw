@@ -3819,6 +3819,7 @@ options.show_page_border = "إظهار حدود الصفحة"
 options.show_recent_fonts = "إظهار الخطوط المستخدمة مؤخرًا" # mt
 options.show_rulers = "إظهار المساطر"
 options.show_snap_marks = "إظهار علامات موقع الالتقاط"
+options.alternate_splash = "شاشة بدء بديلة"
 options.show_splash = "إظهار شاشة البداية عند التشغيل"
 options.splash_seconds = "إبقاؤها على الشاشة على الأقل"
 options.show_tooltips = "إظهار التلميحات"

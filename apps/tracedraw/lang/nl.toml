@@ -3819,6 +3819,7 @@ options.show_page_border = "Paginarand weergeven"
 options.show_recent_fonts = "Recent gebruikte lettertypen tonen" # mt
 options.show_rulers = "Linialen weergeven"
 options.show_snap_marks = "Markeringen van kleeflocaties weergeven"
+options.alternate_splash = "Alternatief opstartscherm"
 options.show_splash = "Het opstartscherm weergeven bij het starten"
 options.splash_seconds = "Minstens zo lang tonen"
 options.show_tooltips = "Knopinfo weergeven"

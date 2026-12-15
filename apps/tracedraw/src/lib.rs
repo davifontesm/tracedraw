@@ -667,6 +667,7 @@ pub fn run() -> eframe::Result<()> {
         log::info!("opening the window through X11 for the desktop's title bar");
     }
     let splash = settings.show_splash && !plain;
+    let alternate = settings.alternate_splash;
     let splash_seconds = f64::from(settings.splash_seconds);
     let viewport = if splash {
         // The splash has no frame, so it cannot be dragged larger; it is
@@ -674,7 +675,8 @@ pub fn run() -> eframe::Result<()> {
         // window made not resizable at its size for good, and the main
         // window it becomes could then neither be resized nor maximized.
         egui::ViewportBuilder::default()
-            .with_inner_size(splash::SIZE)
+            .with_inner_size(splash::size(alternate))
+            .with_transparent(alternate)
             .with_decorations(false)
             .with_resizable(true)
             .with_title("TraceDraw")
@@ -764,7 +766,7 @@ pub fn run() -> eframe::Result<()> {
                     let _ = w.set(cc.egui_ctx.clone());
                 }
                 let mut shell = if splash {
-                    Shell::with_splash(cc, open_path, splash_seconds)
+                    Shell::with_splash(cc, open_path, splash_seconds, alternate)
                 } else {
                     Shell::new(cc, open_path)
                 };
@@ -961,11 +963,13 @@ impl Shell {
         cc: &eframe::CreationContext<'_>,
         open: Option<std::path::PathBuf>,
         least_seconds: f64,
+        alternate: bool,
     ) -> Self {
         Shell {
             app: None,
             splash: Some(
-                splash::Splash::start(&cc.egui_ctx, open.as_deref()).at_least(least_seconds),
+                splash::Splash::start(&cc.egui_ctx, open.as_deref(), alternate)
+                    .at_least(least_seconds),
             ),
             open,
             handed_over: None,
@@ -1206,6 +1210,15 @@ impl Shell {
 }
 
 impl eframe::App for Shell {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if self.splash.as_ref().is_some_and(|s| s.alternate) {
+            return [0.0; 4];
+        }
+        // Match the default in vendor/eframe/src/epi.rs.
+        egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32()
+    }
+
     /// Characters the windowing layer lost (input methods on Windows,
     /// #1151) and what Android's on-screen keyboard typed (#1309) join the
     /// frame's input. A graphics tablet's
@@ -1283,6 +1296,10 @@ impl eframe::App for Shell {
                 return;
             }
             let reset = splash.reset_requested;
+            if splash.alternate {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Transparent(false));
+            }
             // Fonts not read yet are installed once they are.
             self.fonts = splash.take_fonts();
             self.splash = None;

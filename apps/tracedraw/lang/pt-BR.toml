@@ -3819,6 +3819,7 @@ options.show_page_border = "Mostrar borda da página"
 options.show_recent_fonts = "Mostrar fontes usadas recentemente" # mt
 options.show_rulers = "Mostrar réguas"
 options.show_snap_marks = "Mostrar marcas de local de encaixe"
+options.alternate_splash = "Tela de abertura alternativa"
 options.show_splash = "Mostrar a tela de abertura ao iniciar"
 options.splash_seconds = "Manter na tela por pelo menos"
 options.show_tooltips = "Mostrar dicas de ferramenta"

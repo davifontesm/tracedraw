@@ -3819,6 +3819,7 @@ options.show_page_border = "Afficher la bordure de page"
 options.show_recent_fonts = "Afficher les polices utilisées récemment" # mt
 options.show_rulers = "Afficher les règles"
 options.show_snap_marks = "Afficher les marques d'emplacement d'aimantation"
+options.alternate_splash = "Écran de démarrage alternatif"
 options.show_splash = "Afficher l'écran de démarrage au lancement"
 options.splash_seconds = "La garder à l'écran au moins"
 options.show_tooltips = "Afficher les info-bulles"

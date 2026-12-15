@@ -3819,6 +3819,7 @@ options.show_page_border = "ページ境界を表示"
 options.show_recent_fonts = "最近使ったフォントを表示" # mt
 options.show_rulers = "ルーラーを表示"
 options.show_snap_marks = "スナップ位置マークを表示"
+options.alternate_splash = "別のスプラッシュ画面"
 options.show_splash = "起動時にスプラッシュ画面を表示"
 options.splash_seconds = "最低表示時間"
 options.show_tooltips = "ツールヒントを表示"

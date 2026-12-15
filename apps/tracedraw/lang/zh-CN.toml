@@ -3819,6 +3819,7 @@ options.show_page_border = "显示页面边框"
 options.show_recent_fonts = "显示最近使用的字体" # mt
 options.show_rulers = "显示标尺"
 options.show_snap_marks = "显示贴齐位置标记"
+options.alternate_splash = "备用启动画面"
 options.show_splash = "启动时显示启动画面"
 options.splash_seconds = "至少显示"
 options.show_tooltips = "显示工具提示"

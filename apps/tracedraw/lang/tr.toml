@@ -3819,6 +3819,7 @@ options.show_page_border = "Sayfa kenarlığını göster"
 options.show_recent_fonts = "Son kullanılan yazı tiplerini göster" # mt
 options.show_rulers = "Cetvelleri göster"
 options.show_snap_marks = "Yapıştırma konumu işaretlerini göster"
+options.alternate_splash = "Alternatif açılış ekranı"
 options.show_splash = "Başlangıçta açılış ekranını göster"
 options.splash_seconds = "Ekranda en az şu kadar tut"
 options.show_tooltips = "Araç ipuçlarını göster"

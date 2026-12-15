@@ -3381,6 +3381,7 @@ options.show_page_border = "Показати межу сторінки" # mt
 options.show_recent_fonts = "Show recently used fonts" # review
 options.show_rulers = "Показати лінійки" # mt
 options.show_snap_marks = "Show snap location marks" # review
+options.alternate_splash = "Альтернативна заставка"
 options.show_splash = "Show the splash screen at start-up" # review
 options.show_tooltips = "Показувати підказки" # mt
 options.size = "Розмір:" # mt

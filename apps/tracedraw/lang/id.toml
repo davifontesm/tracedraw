@@ -3819,6 +3819,7 @@ options.show_page_border = "Tampilkan batas halaman"
 options.show_recent_fonts = "Tampilkan font yang baru dipakai" # mt
 options.show_rulers = "Tampilkan penggaris"
 options.show_snap_marks = "Tampilkan tanda lokasi kancing"
+options.alternate_splash = "Layar pembuka alternatif"
 options.show_splash = "Tampilkan layar pembuka saat memulai"
 options.splash_seconds = "Tampilkan setidaknya selama"
 options.show_tooltips = "Tampilkan tooltip"

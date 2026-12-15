@@ -3819,6 +3819,7 @@ options.show_page_border = "Mostrar borde de página"
 options.show_recent_fonts = "Mostrar fuentes usadas recientemente" # mt
 options.show_rulers = "Mostrar reglas"
 options.show_snap_marks = "Mostrar marcas de ubicación de ajuste"
+options.alternate_splash = "Pantalla de inicio alternativa"
 options.show_splash = "Mostrar la pantalla de presentación al iniciar"
 options.splash_seconds = "Mantenerla en pantalla al menos"
 options.show_tooltips = "Mostrar información sobre herramientas"

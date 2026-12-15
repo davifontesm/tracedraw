@@ -3819,6 +3819,7 @@ options.show_page_border = "Zobrazit okraj stránky"
 options.show_recent_fonts = "Zobrazit naposledy použitá písma" # mt
 options.show_rulers = "Zobrazit pravítka"
 options.show_snap_marks = "Zobrazit značky míst přichycení"
+options.alternate_splash = "Alternativní úvodní obrazovka"
 options.show_splash = "Zobrazit úvodní obrazovku při spuštění"
 options.splash_seconds = "Ponechat na obrazovce alespoň"
 options.show_tooltips = "Zobrazovat popisky nástrojů"

@@ -3819,6 +3819,7 @@ options.show_page_border = "Показывать границу страницы
 options.show_recent_fonts = "Показывать недавно использованные шрифты" # mt
 options.show_rulers = "Показывать линейки"
 options.show_snap_marks = "Показывать метки привязки"
+options.alternate_splash = "Альтернативная заставка"
 options.show_splash = "Показывать заставку при запуске"
 options.splash_seconds = "Показывать не меньше"
 options.show_tooltips = "Показывать подсказки"

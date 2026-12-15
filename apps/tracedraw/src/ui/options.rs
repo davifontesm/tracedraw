@@ -1409,6 +1409,13 @@ fn general_page(app: &mut App, ui: &mut Ui) {
             ui.add_enabled_ui(app.settings.show_splash, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(24.0);
+                    ui.checkbox(
+                        &mut app.settings.alternate_splash,
+                        tr("options.alternate_splash"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
                     ui.label(tr("options.splash_seconds"));
                     ui.add(
                         egui::DragValue::new(&mut app.settings.splash_seconds)
