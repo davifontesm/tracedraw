@@ -6458,6 +6458,7 @@ options.follow_high_contrast = "ໃຊ້ຮູບແບບຄວາມຄົມ
 options.follow_high_contrast_on = "ໃຊ້ຮູບແບບຄວາມຄົມຊັດສູງເມື່ອລະບົບ desktop ເປີດໃຊ້ງານຮູບແບບຄວາມຄົມຊັດສູງ (ກຳລັງເປີດຢູ່)"
 options.follow_text_size = "ຂະຫຍາຍຕາມຂະໜາດຂໍ້ຄວາມຂອງ desktop (ຕອນນີ້ {n} %)"
 options.follow_text_size_macos = "macOS ບໍ່ມີການຕັ້ງຄ່າຂະໜາດຂໍ້ຄວາມຂອງລະບົບສຳລັບໂປຣແກຣມເຊັ່ນ TraceDraw: ໃຫ້ປັບຂະໜາດສ່ວນຕິດຕໍ່ຜູ້ໃຊ້ໃຫ້ໃຫຍ່ຂຶ້ນຜ່ານຕົວເລືອກ 'ຂະໜາດ' ຂ້າງເທິງ."
+options.themed_font_preview = "ໃຊ້ຮູບແບບສີໃນຕົວຢ່າງຟອນ"
 options.colored_icons = "ໄອຄອນເຄື່ອງມືແບບມີສີສັນ"
 options.colored_icons_tip = "ແຕ່ລະກຸ່ມເຄື່ອງມືໃນກ່ອງເຄື່ອງມືຈະມີສີສະເພາະຂອງຕົນເອງ"
 options.docker_tabs_icons_only = "ແຖບແຜງ: ສະເພາະໄອຄອນ"

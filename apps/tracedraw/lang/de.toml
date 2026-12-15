@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Hohen Kontrast verwenden, solange der Desktop ei
 options.follow_high_contrast_on = "Hohen Kontrast verwenden, solange der Desktop ein kontrastreiches Design nutzt (jetzt ein)" # mt
 options.follow_text_size = "Mit der Textgröße des Desktops wachsen (jetzt {n} %)" # mt
 options.follow_text_size_macos = "macOS hat keine Systemtextgröße für Programme wie TraceDraw: Vergrößern Sie die Oberfläche oben mit Oberflächengröße." # mt
+options.themed_font_preview = "Schriftvorschau an das Farbschema anpassen"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Bedienfeld-Reiter: nur Symbole"

@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Gunakan kontras tinggi selama desktop memakai te
 options.follow_high_contrast_on = "Gunakan kontras tinggi selama desktop memakai tema kontras tinggi (sedang aktif)" # mt
 options.follow_text_size = "Ikuti ukuran teks desktop (saat ini {n} %)" # mt
 options.follow_text_size_macos = "macOS tidak memiliki ukuran teks sistem untuk program seperti TraceDraw: perbesar antarmuka dengan Ukuran antarmuka di atas." # mt
+options.themed_font_preview = "Sesuaikan pratinjau fon dengan tema"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Tab panel: hanya ikon"

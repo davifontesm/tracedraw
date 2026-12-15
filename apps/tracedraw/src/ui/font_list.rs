@@ -249,8 +249,7 @@ impl FontPreviews {
     }
 }
 
-/// The colour of text pictures shown on a white card (the preview, the
-/// font sampler), as the text would print.
+/// The ink used by the font sampler's white print sample.
 pub const CARD_INK: Color32 = Color32::from_gray(0x20);
 
 /// `text` set in `family` (bold and italic as `style`) with `em_px`
@@ -1846,18 +1845,36 @@ fn preview(
     let (rect, _) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), PREVIEW_H), Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 2.0, Color32::WHITE);
+    let themed = app.settings.themed_font_preview;
+    let radius = crate::theme::corner_radius(2);
+    painter.rect_filled(
+        rect,
+        radius,
+        if themed {
+            Tokens::field()
+        } else {
+            Color32::WHITE
+        },
+    );
     painter.rect_stroke(
         rect,
-        2.0,
+        radius,
         egui::Stroke::new(1.0, Tokens::border()),
         egui::StrokeKind::Inside,
     );
+    let ink = if themed { Tokens::text() } else { CARD_INK };
     let area = Rect::from_min_max(
         rect.min + Vec2::new(10.0, 8.0),
         egui::pos2(rect.right() - 10.0, rect.bottom() - 24.0),
     );
-    let guide = egui::Stroke::new(1.0, Color32::from_rgb(0x9C, 0xC8, 0xF0));
+    let guide = egui::Stroke::new(
+        1.0,
+        if themed {
+            Tokens::selected_row_line()
+        } else {
+            Color32::from_rgb(0x9C, 0xC8, 0xF0)
+        },
+    );
     match app
         .font_previews
         .picture(&ctx, family, text.unwrap_or(SAMPLE), style, SAMPLE_PX * ppp)
@@ -1877,7 +1894,7 @@ fn preview(
                 p.texture.id(),
                 shown,
                 Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                CARD_INK,
+                ink,
             );
         }
         None => {
@@ -1886,7 +1903,11 @@ fn preview(
                 egui::Align2::CENTER_CENTER,
                 tr("font_list.no_preview"),
                 egui::FontId::proportional(12.0),
-                Color32::from_gray(0x80),
+                if themed {
+                    Tokens::text_dim()
+                } else {
+                    Color32::from_gray(0x80)
+                },
             );
         }
     }
@@ -1901,7 +1922,7 @@ fn preview(
         egui::Align2::LEFT_BOTTOM,
         format!("{family} ({style_name})"),
         egui::FontId::proportional(11.5),
-        CARD_INK,
+        ink,
     );
 }
 
@@ -2095,6 +2116,57 @@ mod tests {
         assert!(!tints.is_empty());
         assert!(tints.iter().all(|c| *c != Color32::WHITE), "{tints:?}");
         assert!(tints.iter().all(|c| c.r() == c.g() && c.g() == c.b()));
+    }
+
+    #[test]
+    fn font_preview_keeps_the_sample_readable_in_light_and_dark_themes() {
+        use crate::theme::{set_theme, Theme};
+
+        let mut app = App::headless();
+        let _ = tracedraw_text::fonts().add_fonts(vec![include_bytes!(
+            "../../../../crates/text/testdata/TestSymbol.ttf"
+        )
+        .to_vec()]);
+        let family = "TestSymbol";
+        app.settings.themed_font_preview = true;
+        for theme in [Theme::Light, Theme::Dark] {
+            set_theme(theme);
+            let ctx = crate::theme::ui_context();
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(360.0, 200.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                preview(&mut app, ui, family, (false, false), 1.0, Some("B"));
+            });
+            output.textures_delta.clear();
+            assert!(
+                output.shapes.iter().any(|shape| matches!(
+                    &shape.shape,
+                    egui::Shape::Rect(rect) if rect.fill == Tokens::field()
+                )),
+                "{theme:?} preview fill"
+            );
+            assert!(
+                output.shapes.iter().any(|shape| matches!(
+                    &shape.shape,
+                    egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default()
+                        && mesh.vertices.iter().all(|v| v.color == Tokens::text())
+                )),
+                "{theme:?} sample ink"
+            );
+            assert!(
+                output.shapes.iter().any(|shape| matches!(
+                    &shape.shape,
+                    egui::Shape::Text(text) if text.galley.text().starts_with(family)
+                        && text.fallback_color == Tokens::text()
+                )),
+                "{theme:?} caption ink"
+            );
+        }
     }
 
     /// The list draws open, with every filter, styles shown, a long list

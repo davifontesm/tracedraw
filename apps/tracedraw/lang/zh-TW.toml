@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "桌面開啟高對比佈景主題時使用高對
 options.follow_high_contrast_on = "桌面開啟高對比佈景主題時使用高對比（目前已開啟）" # mt
 options.follow_text_size = "隨桌面文字大小放大（目前為 {n} %）" # mt
 options.follow_text_size_macos = "macOS 沒有適用於 TraceDraw 這類程式的系統文字大小：請用上方的「介面大小」放大介面。" # mt
+options.themed_font_preview = "字型預覽配合佈景主題"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "面板標籤：僅圖示"

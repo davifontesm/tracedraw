@@ -6475,6 +6475,7 @@ options.follow_high_contrast = "데스크톱에 고대비 테마가 켜져 있�
 options.follow_high_contrast_on = "데스크톱에 고대비 테마가 켜져 있는 동안 고대비 사용(현재 켜짐)"
 options.follow_text_size = "데스크톱 텍스트 크기에 따라 확대(현재 {n} %)"
 options.follow_text_size_macos = "macOS에는 TraceDraw 같은 프로그램을 위한 시스템 텍스트 크기가 없습니다. 위의 인터페이스 크기로 인터페이스를 크게 만드세요."
+options.themed_font_preview = "글꼴 미리 보기에 테마 적용"
 options.colored_icons = "컬러 도구 아이콘"
 options.colored_icons_tip = "도구 상자의 도구 그룹마다 고유한 색상을 지정합니다"
 options.docker_tabs_icons_only = "패널 탭: 아이콘만"

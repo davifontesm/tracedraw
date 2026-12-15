@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "桌面启用高对比度主题时使用高对比
 options.follow_high_contrast_on = "桌面启用高对比度主题时使用高对比度（当前已启用）" # mt
 options.follow_text_size = "随桌面文字大小缩放（当前 {n} %）" # mt
 options.follow_text_size_macos = "macOS 没有适用于 TraceDraw 这类程序的系统文字大小：请用上方的“界面大小”放大界面。" # mt
+options.themed_font_preview = "字体预览跟随主题"
 options.colored_icons = "彩色工具图标" # mt
 options.colored_icons_tip = "工具箱中的每组工具各有自己的颜色" # mt
 options.docker_tabs_icons_only = "面板标签：仅图标"

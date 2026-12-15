@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Usar contraste alto mientras el escritorio tenga
 options.follow_high_contrast_on = "Usar contraste alto mientras el escritorio tenga un tema de contraste alto activo (activo ahora)"
 options.follow_text_size = "Crecer con el tamaño del texto del escritorio (ahora {n} %)"
 options.follow_text_size_macos = "macOS no tiene un tamaño de texto del sistema para programas como TraceDraw: amplíe la interfaz con Tamaño de la interfaz, arriba." # mt
+options.themed_font_preview = "Usar el tema en la vista previa de fuentes"
 options.colored_icons = "Iconos de herramientas en color"
 options.colored_icons_tip = "Cada grupo de herramientas de la caja de herramientas tiene su propio color"
 options.docker_tabs_icons_only = "Pestañas de paneles: solo iconos"

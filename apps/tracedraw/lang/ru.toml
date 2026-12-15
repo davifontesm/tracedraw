@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Использовать высокую конт
 options.follow_high_contrast_on = "Использовать высокую контрастность, когда она включена в системе (сейчас включена)" # mt
 options.follow_text_size = "Увеличивать вместе с размером текста системы (сейчас {n} %)" # mt
 options.follow_text_size_macos = "В macOS нет системного размера текста для программ вроде TraceDraw: увеличьте интерфейс параметром «Размер интерфейса» выше." # mt
+options.themed_font_preview = "Использовать тему в образцах шрифтов"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Вкладки панелей: только значки"

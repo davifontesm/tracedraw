@@ -793,6 +793,8 @@ pub struct Settings {
     /// theme's icon colour.
     #[serde(default)]
     pub colored_icons: bool,
+    #[serde(default)]
+    pub themed_font_preview: bool,
     /// General: a drag left or right on a number box itself slides its
     /// value, a click still types into it (#4984). Off by default.
     #[serde(default)]
@@ -4027,6 +4029,7 @@ impl Default for Settings {
             translucent_menus: false,
             menu_opacity: default_menu_opacity(),
             colored_icons: false,
+            themed_font_preview: false,
             drag_number_boxes: false,
             object_size_live: false,
             docker_tabs_icons_only: false,
@@ -5434,6 +5437,20 @@ mod tests {
         let saved = serde_json::to_value(old).unwrap();
         assert_eq!(saved["recent_as_tiles"], true);
         assert!(saved.get("large_recent_thumbnails").is_none());
+    }
+
+    #[test]
+    fn themed_font_preview_is_opt_in() {
+        assert!(!Settings::default().themed_font_preview);
+        let mut prefs: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!prefs.themed_font_preview);
+        prefs.themed_font_preview = true;
+        let saved = serde_json::to_string(&prefs).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&saved)
+                .unwrap()
+                .themed_font_preview
+        );
     }
 
     /// A settings file of an older version keeps its language, whatever

@@ -4510,6 +4510,10 @@ fn appearance_page(app: &mut App, ui: &mut Ui) {
                 app.settings.menu_opacity = (pct / 100.0).clamp(crate::theme::MENU_OPACITY_MIN, 1.0);
             }
         });
+        ui.checkbox(
+            &mut app.settings.themed_font_preview,
+            tr("options.themed_font_preview"),
+        );
         ui.checkbox(&mut app.settings.colored_icons, tr("options.colored_icons"))
             .rich_tip(tr("options.colored_icons_tip"));
         ui.checkbox(

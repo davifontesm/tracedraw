@@ -5750,6 +5750,7 @@ options.follow_high_contrast = "Use high contrast while the desktop has a high c
 options.follow_high_contrast_on = "Use high contrast while the desktop has a high contrast theme on (on now)" # review
 options.follow_text_size = "Grow with the desktop text size (now {n} %)" # review
 options.follow_text_size_macos = "macOS has no system text size for programs like TraceDraw: make the interface larger with Interface size above." # review
+options.themed_font_preview = "Використовувати тему в зразках шрифтів"
 options.colored_icons = "Coloured tool icons" # review
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own" # review
 options.docker_tabs_icons_only = "Panel tabs: icons only" # review

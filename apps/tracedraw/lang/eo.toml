@@ -6515,6 +6515,7 @@ options.follow_high_contrast = "Uzi altan kontraston dum la labortablo havas akt
 options.follow_high_contrast_on = "Uzi altan kontraston dum la labortablo havas aktivan altkontrastan etoson (nun aktiva)" # mt
 options.follow_text_size = "Kreski laŭ la teksta grandeco de la labortablo (nun {n} %)" # mt
 options.follow_text_size_macos = "macOS ne havas sisteman tekstgrandecon por programoj kiel TraceDraw: pligrandigu la interfacon per Interfaca grandeco, supre." # mt
+options.themed_font_preview = "Adapti la tiparan antaŭrigardon al la etoso"
 options.colored_icons = "Koloraj ilbildsimboloj" # mt
 options.colored_icons_tip = "Ĉiu ilgrupo de la ilarkesto ricevas propran koloron" # mt
 options.docker_tabs_icons_only = "Panelaj langetoj: nur piktogramoj" # mt

@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "डेस्कटॉप पर उच्च क
 options.follow_high_contrast_on = "डेस्कटॉप पर उच्च कंट्रास्ट थीम चालू होने पर उच्च कंट्रास्ट का उपयोग करें (अभी चालू)" # mt
 options.follow_text_size = "डेस्कटॉप टेक्स्ट आकार के साथ बढ़ें (अभी {n} %)" # mt
 options.follow_text_size_macos = "macOS में TraceDraw जैसे प्रोग्रामों के लिए सिस्टम टेक्स्ट आकार नहीं है: ऊपर इंटरफ़ेस आकार से इंटरफ़ेस बड़ा करें।" # mt
+options.themed_font_preview = "फ़ॉन्ट पूर्वावलोकन में थीम का उपयोग करें"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "पैनल टैब: केवल आइकन"

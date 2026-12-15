@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Masaüstünde yüksek karşıtlık teması açı
 options.follow_high_contrast_on = "Masaüstünde yüksek karşıtlık teması açıkken yüksek karşıtlık kullan (şu anda açık)" # mt
 options.follow_text_size = "Masaüstü metin boyutuyla büyü (şu anda {n} %)" # mt
 options.follow_text_size_macos = "macOS'ta TraceDraw gibi programlar için sistem metin boyutu yoktur: arayüzü yukarıdaki Arayüz boyutu ile büyütün." # mt
+options.themed_font_preview = "Yazı tipi önizlemelerini temaya uyarla"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Panel sekmeleri: yalnızca simgeler"

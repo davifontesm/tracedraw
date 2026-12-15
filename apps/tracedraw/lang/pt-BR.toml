@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Usar alto contraste enquanto a área de trabalho
 options.follow_high_contrast_on = "Usar alto contraste enquanto a área de trabalho tiver um tema de alto contraste ativo (ativo agora)"
 options.follow_text_size = "Crescer com o tamanho do texto da área de trabalho (agora {n} %)"
 options.follow_text_size_macos = "O macOS não tem tamanho de texto do sistema para programas como o TraceDraw: aumente a interface com Tamanho da interface, acima." # mt
+options.themed_font_preview = "Usar o tema na prévia das fontes"
 options.colored_icons = "Ícones de ferramentas coloridos"
 options.colored_icons_tip = "Cada grupo de ferramentas da caixa de ferramentas ganha uma cor própria"
 options.docker_tabs_icons_only = "Abas dos painéis: só ícones"

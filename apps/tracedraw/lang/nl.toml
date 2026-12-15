@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Hoog contrast gebruiken zolang het bureaublad ee
 options.follow_high_contrast_on = "Hoog contrast gebruiken zolang het bureaublad een thema met hoog contrast heeft (nu aan)" # mt
 options.follow_text_size = "Meegroeien met de tekstgrootte van het bureaublad (nu {n} %)" # mt
 options.follow_text_size_macos = "macOS heeft geen systeemtekstgrootte voor programma's zoals TraceDraw: maak de interface groter met Interfacegrootte hierboven." # mt
+options.themed_font_preview = "Lettertypevoorbeelden aan het thema aanpassen"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Paneeltabbladen: alleen pictogrammen"

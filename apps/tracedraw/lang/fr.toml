@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Utiliser le contraste élevé lorsque le bureau 
 options.follow_high_contrast_on = "Utiliser le contraste élevé lorsque le bureau utilise un thème à contraste élevé (actif)" # mt
 options.follow_text_size = "Suivre la taille du texte du bureau (actuellement {n} %)" # mt
 options.follow_text_size_macos = "macOS n'a pas de taille de texte système pour les programmes comme TraceDraw : agrandissez l'interface avec Taille de l'interface ci-dessus." # mt
+options.themed_font_preview = "Adapter l’aperçu des polices au thème"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Onglets des panneaux : icônes seules"

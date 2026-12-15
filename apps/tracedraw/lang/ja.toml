@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "デスクトップでハイコントラストテ
 options.follow_high_contrast_on = "デスクトップでハイコントラストテーマがオンの間はハイコントラストを使用 (現在オン)" # mt
 options.follow_text_size = "デスクトップの文字サイズに合わせて拡大 (現在 {n} %)" # mt
 options.follow_text_size_macos = "macOS には TraceDraw のようなプログラム向けのシステム文字サイズがありません。上のインターフェイスのサイズで拡大してください。" # mt
+options.themed_font_preview = "フォントのプレビューをテーマに合わせる"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "パネルのタブ: アイコンのみ"

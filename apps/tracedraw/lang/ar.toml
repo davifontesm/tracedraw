@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "استخدام التباين العالي عن�
 options.follow_high_contrast_on = "استخدام التباين العالي عندما يكون سمة التباين العالي مفعلة في سطح المكتب (مفعّل الآن)" # mt
 options.follow_text_size = "التكبير مع حجم نص سطح المكتب (حاليًا {n} %)" # mt
 options.follow_text_size_macos = "لا يوفّر macOS حجم نص للنظام لبرامج مثل TraceDraw: كبّر الواجهة من حجم الواجهة أعلاه." # mt
+options.themed_font_preview = "مطابقة معاينة الخطوط مع السمة"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "ألسنة اللوحات: الأيقونات فقط"

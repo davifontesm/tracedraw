@@ -6448,6 +6448,7 @@ options.follow_high_contrast = "Używaj wysokiego kontrastu, gdy pulpit ma włą
 options.follow_high_contrast_on = "Używaj wysokiego kontrastu, gdy pulpit ma włączony motyw wysokiego kontrastu (teraz włączony)" # mt
 options.follow_text_size = "Powiększaj razem z rozmiarem tekstu pulpitu (teraz {n} %)" # mt
 options.follow_text_size_macos = "macOS nie ma systemowego rozmiaru tekstu dla programów takich jak TraceDraw: powiększ interfejs ustawieniem Rozmiar interfejsu powyżej." # mt
+options.themed_font_preview = "Dopasuj podgląd czcionek do motywu"
 options.colored_icons = "Coloured tool icons"
 options.colored_icons_tip = "Each group of tools in the toolbox gets a colour of its own"
 options.docker_tabs_icons_only = "Karty paneli: tylko ikony"

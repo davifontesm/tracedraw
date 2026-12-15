@@ -6584,6 +6584,7 @@ options.follow_high_contrast = "Sử dụng độ tương phản cao trong khi m
 options.follow_high_contrast_on = "Sử dụng độ tương phản cao trong khi máy tính để bàn có chủ đề có độ tương phản cao (bây giờ)"
 options.follow_text_size = "Phát triển theo kích thước văn bản trên máy tính để bàn (hiện tại là {n} %)"
 options.follow_text_size_macos = "macOS không có kích thước văn bản hệ thống cho các chương trình như TraceDraw: làm cho giao diện lớn hơn với kích thước Giao diện ở trên."
+options.themed_font_preview = "Dùng chủ đề cho bản xem trước phông chữ"
 options.colored_icons = "Biểu tượng công cụ màu"
 options.colored_icons_tip = "Mỗi nhóm công cụ trong hộp công cụ có một màu riêng"
 options.docker_tabs_icons_only = "Tab bảng điều khiển: chỉ biểu tượng"
