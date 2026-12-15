@@ -1,0 +1,25 @@
+name: Desktop export format on macOS Intel
+
+on:
+  push:
+    branches: [codex/ci-export-format-macos-intel]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  export:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: export-format-first-desktop
+      - name: Export flow and destination tests
+        run: cargo test --locked -p tracedraw --lib -- export_ ctrl_e_again_opens_no_second_export cancelling_the_export_writes_nothing
