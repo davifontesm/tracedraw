@@ -769,6 +769,8 @@ pub struct Settings {
     /// draws less, for slower graphics).
     #[serde(default = "default_true")]
     pub ui_shadows: bool,
+    #[serde(default)]
+    pub rounded_corners: bool,
     /// The thank-you for the stars on GitHub was shown once at a start
     /// (0.60.1); it now plays only from Help > About, and this is kept so
     /// settings files keep reading the same.
@@ -4011,6 +4013,7 @@ impl Default for Settings {
             single_instance: false,
             center_dialogs: false,
             ui_shadows: true,
+            rounded_corners: false,
             stars_milestone_shown: false,
             translucent_menus: false,
             menu_opacity: default_menu_opacity(),
@@ -5362,6 +5365,20 @@ mod tests {
         assert_eq!(s.recent_files[0], PathBuf::from("/f119.tdraw"));
         let old: Settings = serde_json::from_str("{}").expect("settings");
         assert_eq!(old.recent_documents, 10);
+    }
+
+    #[test]
+    fn rounded_corners_is_opt_in() {
+        assert!(!Settings::default().rounded_corners);
+        let mut prefs: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!prefs.rounded_corners);
+        prefs.rounded_corners = true;
+        let saved = serde_json::to_string(&prefs).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&saved)
+                .unwrap()
+                .rounded_corners
+        );
     }
 
     /// A settings file of an older version keeps its language, whatever

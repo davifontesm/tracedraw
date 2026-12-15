@@ -4467,6 +4467,10 @@ fn appearance_page(app: &mut App, ui: &mut Ui) {
             "options.center_dialogs",
             "options.center_dialogs_tip",
         ));
+        ui.checkbox(
+            &mut app.settings.rounded_corners,
+            tr("options.rounded_corners"),
+        );
         ui.checkbox(&mut app.settings.ui_shadows, tr("options.ui_shadows"))
             .rich_tip(tr("options.ui_shadows_tip"));
         ui.horizontal(|ui| {

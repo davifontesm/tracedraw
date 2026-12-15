@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image: ayrıntılı resimler, saydam arka planlar, 
 aigen.model_dalle = "DALL-E: eski model; resim oluşturur, yeniden karıştırma sınırlıdır." # mt
 aigen.model_other = "Hizmetinizin bir modeli; en iyi ne yaptığını öğrenmek için belgelerine bakın." # mt
 docker.gradient_presets = "Geçişler" # mt
+options.rounded_corners = "Yuvarlatılmış köşeler"
 options.ui_shadows = "Menülerin ve iletişim kutularının altında gölgeler" # mt
 options.ui_shadows_tip = "Kapalıyken daha az çizim yapılır; bu, yavaş grafik donanımına yardımcı olur" # mt
 options.translucent_menus = "Yarı saydam menüler" # mt

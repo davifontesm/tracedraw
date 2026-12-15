@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image: detailní obrázky, průhledná pozadí, dob
 aigen.model_dalle = "DALL-E: starší model; vytváří obrázky, remixování je omezené." # mt
 aigen.model_other = "Model vaší služby; co umí nejlépe, najdete v její dokumentaci." # mt
 docker.gradient_presets = "Přechody" # mt
+options.rounded_corners = "Zaoblené rohy"
 options.ui_shadows = "Stíny pod nabídkami a dialogy" # mt
 options.ui_shadows_tip = "Vypnuto znamená méně kreslení, což pomáhá pomalejší grafice" # mt
 options.translucent_menus = "Průsvitné nabídky" # mt

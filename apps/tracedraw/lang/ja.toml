@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image: 精細な画像、透明な背景、テキ�
 aigen.model_dalle = "DALL-E: 旧モデル。画像を作成できますが、リミックスは限定的です。" # mt
 aigen.model_other = "サービスのモデル。得意なことはそのドキュメントを参照してください。" # mt
 docker.gradient_presets = "グラデーション" # mt
+options.rounded_corners = "角を丸くする"
 options.ui_shadows = "メニューとダイアログの下に影を表示" # mt
 options.ui_shadows_tip = "オフにすると描画が減り、低速なグラフィックで役立ちます" # mt
 options.translucent_menus = "半透明メニュー" # mt

@@ -6118,6 +6118,7 @@ aigen.model_gpt_image = "GPT Image: 세밀한 그림, 투명한 배경, 텍스�
 aigen.model_dalle = "DALL-E: 이전 모델로, 그림을 만들 수 있지만 리믹스는 제한적입니다."
 aigen.model_other = "서비스의 모델입니다. 가장 잘하는 작업은 해당 문서를 참조하세요."
 docker.gradient_presets = "그라데이션"
+options.rounded_corners = "둥근 모서리"
 options.ui_shadows = "메뉴 및 대화 상자 아래 그림자"
 options.ui_shadows_tip = "끄면 그리는 양이 줄어 느린 그래픽 환경에 도움이 됩니다"
 options.translucent_menus = "반투명 메뉴"

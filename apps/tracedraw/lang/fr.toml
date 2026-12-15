@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image : images détaillées, arrière-plans transpa
 aigen.model_dalle = "DALL-E : modèle plus ancien ; crée des images, le remix est limité." # mt
 aigen.model_other = "Un modèle de votre service ; consultez sa documentation pour savoir ce qu'il fait le mieux." # mt
 docker.gradient_presets = "Dégradés" # mt
+options.rounded_corners = "Coins arrondis"
 options.ui_shadows = "Ombres sous les menus et les boîtes de dialogue" # mt
 options.ui_shadows_tip = "Désactivé, l'affichage est plus léger, ce qui aide les cartes graphiques lentes" # mt
 options.translucent_menus = "Menus translucides" # mt

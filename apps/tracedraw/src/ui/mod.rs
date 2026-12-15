@@ -512,6 +512,10 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     // Options > Tools > Curves: palm rejection on Android (#1832).
     crate::palm::set_enabled(app.settings.curves.pen_ignores_hand);
     crate::theme::set_button_sizes(app.settings.button_size, app.settings.toolbox_button_size);
+    if crate::theme::set_rounded_corners(app.settings.rounded_corners) {
+        ctx.set_visuals_of(egui::Theme::Dark, crate::theme::visuals());
+        ctx.set_visuals(crate::theme::visuals());
+    }
     apply_theme(&ctx, &crate::settings::effective_theme(&app.settings));
     // After the theme, which sets the text options anew.
     apply_ui_scale(

@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image: विस्तृत चित्र, प�
 aigen.model_dalle = "DALL-E: पुराना मॉडल; चित्र बनाता है, रीमिक्स सीमित है।" # mt
 aigen.model_other = "आपकी सेवा का एक मॉडल; यह किसमें सबसे अच्छा है, इसके लिए उसका दस्तावेज़ देखें।" # mt
 docker.gradient_presets = "ग्रेडिएंट" # mt
+options.rounded_corners = "गोल कोने"
 options.ui_shadows = "मेनू और डायलॉग के नीचे छाया" # mt
 options.ui_shadows_tip = "बंद करने पर कम ड्रॉ होता है, जो धीमे ग्राफ़िक्स में मदद करता है" # mt
 options.translucent_menus = "पारभासी मेनू" # mt

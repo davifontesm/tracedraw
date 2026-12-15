@@ -5417,6 +5417,7 @@ aigen.model_gpt_image = "GPT Image: detailed pictures, transparent backgrounds, 
 aigen.model_dalle = "DALL-E: older model; creates pictures, remixing is limited." # review
 aigen.model_other = "A model of your service; see its documentation for what it does best." # review
 docker.gradient_presets = "Градієнти" # mt
+options.rounded_corners = "Заокруглені кути"
 options.ui_shadows = "Shadows under menus and dialogs" # review
 options.ui_shadows_tip = "Off draws less, which helps slower graphics" # review
 grad.current_colors = "Current colours (fill to outline)" # review

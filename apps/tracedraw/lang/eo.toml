@@ -6161,6 +6161,7 @@ aigen.model_gpt_image = "GPT Image: detalaj bildoj, travideblaj fonoj, lerta pri
 aigen.model_dalle = "DALL-E: pli malnova modelo; kreas bildojn, kun limigita remiksado." # mt
 aigen.model_other = "Modelo de via servo; vidu ĝian dokumentaron." # mt
 docker.gradient_presets = "Gradientoj" # mt
+options.rounded_corners = "Rondigitaj anguloj"
 options.ui_shadows = "Ombroj en menuoj kaj dialogujoj" # mt
 options.ui_shadows_tip = "Malŝaltite bildigas malpli, kio helpas pli malrapidajn grafikojn" # mt
 options.translucent_menus = "Diafanaj menuoj" # mt

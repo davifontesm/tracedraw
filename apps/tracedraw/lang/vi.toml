@@ -6231,6 +6231,7 @@ aigen.model_gpt_image = "Hình ảnh GPT: hình ảnh chi tiết, nền trong su
 aigen.model_dalle = "DALL-E: mẫu cũ hơn; tạo hình ảnh, remix còn hạn chế."
 aigen.model_other = "Một mô hình dịch vụ của bạn; xem tài liệu của nó để biết những gì nó làm tốt nhất."
 docker.gradient_presets = "Độ dốc"
+options.rounded_corners = "Bo tròn các góc"
 options.ui_shadows = "Bóng dưới menu và hộp thoại"
 options.ui_shadows_tip = "Tắt vẽ ít hơn, giúp đồ họa chậm hơn"
 options.translucent_menus = "Menu trong mờ" # mt

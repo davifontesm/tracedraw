@@ -541,12 +541,41 @@ fn nav_button(ui: &mut Ui, g: Glyph, tip: &str) -> bool {
 /// (#2932).
 const TAB_THUMB: f32 = 140.0;
 
-/// One tab per page, slanted at the sides; the current page's tab is white.
+const PAGE_TAB_SLANT: f32 = 5.0;
+const PAGE_TAB_RADIUS: f32 = 3.5;
+
+/// Points along the trapezoid, with a short quadratic curve at each corner.
+fn page_tab_outline(rect: Rect, rounded: bool) -> Vec<Pos2> {
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom() - Vec2::new(PAGE_TAB_SLANT, 0.0),
+        rect.left_bottom() + Vec2::new(PAGE_TAB_SLANT, 0.0),
+    ];
+    if !rounded {
+        return corners.to_vec();
+    }
+    corners
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &corner)| {
+            let inward = |other: Pos2| {
+                let edge = other - corner;
+                corner + edge.normalized() * PAGE_TAB_RADIUS.min(edge.length() * 0.5)
+            };
+            let before = inward(corners[(i + 3) % 4]);
+            let after = inward(corners[(i + 1) % 4]);
+            [0.0_f32, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+                .map(|t| before.lerp(corner, t).lerp(corner.lerp(after, t), t))
+        })
+        .collect()
+}
+
 /// The tabs that fit are shown from `App::page_tabs_first`: they slide so
 /// the current page's tab shows whenever the page changes, and the mouse
 /// wheel over them slides them one tab a notch (#794).
 fn page_tabs(app: &mut App, ui: &mut Ui, area: Rect) {
-    const SLANT: f32 = 5.0;
+    const SLANT: f32 = PAGE_TAB_SLANT;
     app.page_tab_rects.clear();
     let names: Vec<String> = app.doc().pages.iter().map(|p| p.name.clone()).collect();
     let current = app.page_index();
@@ -742,12 +771,6 @@ fn page_tabs(app: &mut App, ui: &mut Ui, area: Rect) {
                 .get(i)
                 .is_some_and(|p| picked_ids.contains(&p.id));
         let slant = SLANT;
-        let shape = vec![
-            Pos2::new(r.min.x, r.min.y),
-            Pos2::new(r.max.x, r.min.y),
-            Pos2::new(r.max.x - slant, r.max.y),
-            Pos2::new(r.min.x + slant, r.max.y),
-        ];
         // The current page's tab is highlighted as the active document
         // tab above the rulers is (#2049).
         let fill = if selected {
@@ -758,19 +781,26 @@ fn page_tabs(app: &mut App, ui: &mut Ui, area: Rect) {
             Tokens::panel_dark()
         };
         let p = ui.painter();
-        p.add(egui::epaint::PathShape::convex_polygon(
-            shape.clone(),
-            fill,
-            Stroke::NONE,
-        ));
+        let rounded = app.settings.rounded_corners;
+        let shape = page_tab_outline(r, rounded);
         let edge = Stroke::new(1.0, Tokens::text_dim());
-        p.line_segment([shape[0], shape[3]], edge);
-        p.line_segment([shape[3], shape[2]], edge);
-        p.line_segment([shape[2], shape[1]], edge);
+        if rounded {
+            p.add(egui::epaint::PathShape::convex_polygon(shape, fill, edge));
+        } else {
+            p.add(egui::epaint::PathShape::convex_polygon(
+                shape.clone(),
+                fill,
+                Stroke::NONE,
+            ));
+            p.line_segment([shape[0], shape[3]], edge);
+            p.line_segment([shape[3], shape[2]], edge);
+            p.line_segment([shape[2], shape[1]], edge);
+        }
         if picked {
+            let inset = Vec2::new(if rounded { PAGE_TAB_RADIUS } else { 0.0 }, 0.0);
             // A page picked with the current one: marked along its top.
             p.line_segment(
-                [shape[0], shape[1]],
+                [r.left_top() + inset, r.right_top() - inset],
                 Stroke::new(2.0, crate::theme::Tokens::tab_active()),
             );
         }
@@ -812,12 +842,6 @@ fn page_tabs(app: &mut App, ui: &mut Ui, area: Rect) {
         let galley = ui
             .painter()
             .layout_no_wrap(names[i].clone(), font.clone(), Tokens::text());
-        let shape = vec![
-            Pos2::new(r.min.x, r.min.y),
-            Pos2::new(r.max.x, r.min.y),
-            Pos2::new(r.max.x - SLANT, r.max.y),
-            Pos2::new(r.min.x + SLANT, r.max.y),
-        ];
         let p = ui.painter();
         let fill = if i == current {
             crate::theme::Tokens::tab_active()
@@ -825,7 +849,7 @@ fn page_tabs(app: &mut App, ui: &mut Ui, area: Rect) {
             Tokens::tool_hover()
         };
         p.add(egui::epaint::PathShape::convex_polygon(
-            shape.clone(),
+            page_tab_outline(r, app.settings.rounded_corners),
             fill,
             Stroke::new(1.0, Tokens::text_dim()),
         ));
@@ -1802,5 +1826,28 @@ mod context_menu_settings_tests {
         for (key, _) in PAGE_TAB_MENU {
             assert!(ordinary.iter().any(|(drawn, _)| drawn == key), "{key}");
         }
+    }
+}
+
+#[cfg(test)]
+mod page_tab_corner_tests {
+    use super::*;
+
+    #[test]
+    fn rounded_page_tab_keeps_its_slanted_silhouette() {
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(80.0, 16.0));
+        let original = page_tab_outline(rect, false);
+        assert_eq!(original.len(), 4);
+        assert_eq!(original[0], rect.left_top());
+        let points = page_tab_outline(rect, true);
+        assert_eq!(points.len(), 16);
+        assert!(points.iter().all(|&p| rect.contains(p)));
+        assert!(!points.contains(&rect.left_top()));
+        let bottom_left = points
+            .iter()
+            .filter(|p| p.y == rect.bottom())
+            .map(|p| p.x)
+            .fold(f32::INFINITY, f32::min);
+        assert!(bottom_left > PAGE_TAB_SLANT);
     }
 }

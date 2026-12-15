@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image：图像细节丰富，支持透明背景，�
 aigen.model_dalle = "DALL-E：较早的模型；可创建图像，重绘能力有限。" # mt
 aigen.model_other = "您的服务的模型；其擅长之处请参阅其文档。" # mt
 docker.gradient_presets = "渐变" # mt
+options.rounded_corners = "圆角"
 options.ui_shadows = "菜单和对话框下的阴影" # mt
 options.ui_shadows_tip = "关闭可减少绘制，有助于较慢的显卡" # mt
 options.translucent_menus = "半透明菜单" # mt

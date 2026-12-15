@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image：細緻的圖片、透明背景、擅長文�
 aigen.model_dalle = "DALL-E：較舊的模型；可建立圖片，重新混合功能有限。" # mt
 aigen.model_other = "您服務的模型；請參閱其說明文件了解它最擅長的用途。" # mt
 docker.gradient_presets = "漸層" # mt
+options.rounded_corners = "圓角"
 options.ui_shadows = "功能表與對話方塊下的陰影" # mt
 options.ui_shadows_tip = "關閉可減少繪製量，有助於效能較低的顯示卡" # mt
 options.translucent_menus = "半透明功能表" # mt

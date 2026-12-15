@@ -20,14 +20,14 @@ const SHORTCUT_PAD: f32 = 28.0;
 const FONT: f32 = 13.0;
 const SEPARATOR_HEIGHT: f32 = 7.0;
 
-/// The style of menu pop-ups: white, a one-pixel grey frame, square
-/// corners, rows touching. With Translucent menus on (Customization >
+/// The style of menu pop-ups: a one-pixel grey frame and touching rows.
+/// With Translucent menus on (Customization >
 /// Appearance) the body lets the window show through.
 pub(crate) fn menu_popup_style(style: &mut egui::Style) {
     egui::containers::menu::menu_style(style);
     style.visuals.window_fill = crate::theme::menu_fill(crate::theme::Tokens::menu());
     style.visuals.window_stroke = egui::Stroke::new(1.0, crate::theme::Tokens::window_border());
-    style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(crate::theme::corner_radius(0));
     style.visuals.popup_shadow = crate::theme::shadow(egui::epaint::Shadow {
         offset: [2, 2],
         blur: 4,
@@ -118,7 +118,11 @@ fn body_rows<R>(ui: &mut Ui, width_id: egui::Id, add: impl FnOnce(&mut Ui) -> R)
         slot,
         egui::Shape::rect_filled(
             gutter,
-            0.0,
+            egui::CornerRadius {
+                nw: crate::theme::corner_radius(0).min(4),
+                sw: crate::theme::corner_radius(0).min(4),
+                ..Default::default()
+            },
             crate::theme::menu_fill(crate::theme::Tokens::menu_gutter()),
         ),
     );
@@ -280,7 +284,7 @@ fn menu_row_at(
 fn highlight(rect: egui::Rect) -> egui::Shape {
     egui::Shape::Rect(egui::epaint::RectShape::new(
         rect.shrink2(egui::vec2(2.0, 0.0)),
-        0.0,
+        crate::theme::corner_radius(0).min(4),
         crate::theme::Tokens::menu_hover(),
         egui::Stroke::new(1.0, crate::theme::Tokens::menu_hover_line()),
         egui::StrokeKind::Inside,
@@ -7552,5 +7556,30 @@ mod context_menu_order_tests {
             assert_eq!(visits, ["back", "forward"]);
         });
         output.textures_delta.clear();
+    }
+}
+
+#[cfg(test)]
+mod popup_corner_tests {
+    #[test]
+    fn rounding_can_be_switched_back_without_changing_the_theme() {
+        let mut style = egui::Style::default();
+        for (enabled, controls, menus) in [(false, 2, 0), (true, 6, 6), (false, 2, 0)] {
+            crate::theme::set_rounded_corners(enabled);
+            super::menu_popup_style(&mut style);
+            let visuals = crate::theme::visuals();
+            assert_eq!(
+                visuals.widgets.inactive.corner_radius,
+                egui::CornerRadius::same(controls)
+            );
+            assert_eq!(
+                visuals.window_corner_radius,
+                egui::CornerRadius::same(controls)
+            );
+            assert_eq!(
+                egui::Frame::menu(&style).corner_radius,
+                egui::CornerRadius::same(menus)
+            );
+        }
     }
 }

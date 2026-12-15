@@ -674,8 +674,9 @@ fn icon_button_in(t: Theme, hovered: bool, on: bool) -> Option<(Color32, egui::S
 /// [`Tokens::icon_button`]) under the icon.
 pub fn paint_icon_button(painter: &egui::Painter, rect: egui::Rect, hovered: bool, on: bool) {
     if let Some((fill, line)) = Tokens::icon_button(hovered, on) {
-        painter.rect_filled(rect, 2.0, fill);
-        painter.rect_stroke(rect, 2.0, line, egui::StrokeKind::Inside);
+        let radius = corner_radius(2);
+        painter.rect_filled(rect, radius, fill);
+        painter.rect_stroke(rect, radius, line, egui::StrokeKind::Inside);
     }
 }
 
@@ -773,6 +774,23 @@ pub fn set_button_sizes(
     store_size(&TOOLBOX_SIZE, size_index(toolbox.unwrap_or(bars)));
 }
 
+// Like the theme, each UI test thread keeps its own preference.
+thread_local! {
+    static ROUNDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn set_rounded_corners(on: bool) -> bool {
+    ROUNDED.replace(on) != on
+}
+
+pub(crate) fn corner_radius(original: u8) -> u8 {
+    if ROUNDED.get() {
+        6
+    } else {
+        original
+    }
+}
+
 pub fn visuals() -> Visuals {
     let mut v = if theme().is_dark() {
         Visuals::dark()
@@ -842,12 +860,16 @@ pub fn visuals() -> Visuals {
         v.hyperlink_color = col(c.hot_light);
         v.warn_fg_color = col(c.hot_light);
     }
-    v.widgets.noninteractive.corner_radius = 2.0.into();
-    v.widgets.inactive.corner_radius = 2.0.into();
-    v.widgets.hovered.corner_radius = 2.0.into();
-    v.widgets.active.corner_radius = 2.0.into();
-    v.window_corner_radius = 2.0.into();
-    v.menu_corner_radius = 2.0.into();
+    let radius = egui::CornerRadius::same(corner_radius(2));
+    v.widgets.noninteractive.corner_radius = radius;
+    v.widgets.inactive.corner_radius = radius;
+    v.widgets.hovered.corner_radius = radius;
+    v.widgets.active.corner_radius = radius;
+    if ROUNDED.get() {
+        v.widgets.open.corner_radius = radius;
+    }
+    v.window_corner_radius = radius;
+    v.menu_corner_radius = radius;
     v
 }
 

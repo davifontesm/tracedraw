@@ -6094,6 +6094,7 @@ aigen.model_gpt_image = "GPT Image: gedetailleerde afbeeldingen, transparante ac
 aigen.model_dalle = "DALL-E: ouder model; maakt afbeeldingen, remixen is beperkt." # mt
 aigen.model_other = "Een model van je dienst; zie de documentatie ervan voor waar het het best in is." # mt
 docker.gradient_presets = "Kleurverlopen" # mt
+options.rounded_corners = "Afgeronde hoeken"
 options.ui_shadows = "Schaduwen onder menu's en dialoogvensters" # mt
 options.ui_shadows_tip = "Uit tekent minder, wat tragere grafische kaarten helpt" # mt
 options.translucent_menus = "Doorschijnende menu's" # mt

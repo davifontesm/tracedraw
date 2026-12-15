@@ -6104,6 +6104,7 @@ aigen.model_gpt_image = "GPT Image: ຮູບພາບລະອຽດ, ພື້
 aigen.model_dalle = "DALL-E: ໂມເດວລຸ້ນເກົ່າ; ສ້າງຮູບພາບໄດ້ ແຕ່ການຣີມິກມີຂີດຈຳກັດ."
 aigen.model_other = "ໂມເດວຂອງຜູ້ໃຫ້ບໍລິການຂອງທ່ານ; ເບິ່ງເອກະສານແນະນຳຂອງໂມເດວນັ້ນສຳລັບຈຸດເດັ່ນ."
 docker.gradient_presets = "ການໄລ່ລະດັບສີ"
+options.rounded_corners = "ມຸມມົນ"
 options.ui_shadows = "ເງົາກ້ອງເມນູ ແລະ ກ່ອງຂໍ້ຄວາມ"
 options.ui_shadows_tip = "ການປິດຕົວເລືອກນີ້ຈະຫຼຸດຜ່ອນການປະມວນຜົນ, ຊ່ວຍໃຫ້ເຄື່ອງທີ່ກຣາຟິກຊ້າເຮັດວຽກໄດ້ດີຂຶ້ນ"
 options.translucent_menus = "ເມນູໂປ່ງແສງ" # mt
