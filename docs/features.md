@@ -388,7 +388,7 @@ PNG/PDF/SVG and cached CDR output keep its appearance. See
 | Interface size relative to the system scaling of the monitor: 80 % to 200 %, 100 % by default (see `behavior/options.md`) | works |
 | Rounded controls, menus, dialogs and tabs in Appearance (off by default) | implemented, validation pending |
 | Alternate splash screen in General (off by default) | implemented, validation pending |
-| Enhanced Welcome Screen with quick sizes, search, sorting and pins in Appearance (off by default) | implemented, validation pending |
+| Enhanced Welcome Screen with quick sizes, search, sorting, pins and rounded cards in the thumbnail grid in Appearance (off by default) | implemented, validation pending |
 | Match font previews to the theme in Appearance (off by default) | implemented, validation pending |
 | Coloured tool icons (Appearance option): a colour per toolbox group | works (see `behavior/options.md`) |
 | System text size followed by the interface size (Windows "Make text bigger", GNOME's text scaling factor, KDE's font resolution, Android's font scale, the browser's font size; macOS has none and says so), and a High Contrast theme while the system's contrast is raised (Windows high contrast themes with their colours, macOS Increase contrast, the desktop portal, GNOME and KDE settings, Android's contrast, `prefers-contrast` and `forced-colors`), followed while the editor runs (both optional, #1412) | works (see `behavior/options.md`, Desktop accessibility settings); checked with recorded registry, gsettings, gdbus, KDE, AppKit and Android output, not yet on a Mac, a KDE desktop or a device |

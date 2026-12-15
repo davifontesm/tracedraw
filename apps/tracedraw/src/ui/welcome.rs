@@ -607,12 +607,28 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
     if app.settings.recent_as_tiles && !recent.is_empty() {
         // Options > General: large thumbnails in a grid (D#5496).
         let mut tiles = |ui: &mut Ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                for p in &recent {
-                    actions.push((recent_tile(app, ui, p), p));
+            if enhanced {
+                let gap = ui.spacing().item_spacing.x;
+                let inset = if phone { 0.0 } else { 12.0 };
+                let width = (ui.available_width() - inset).max(1.0);
+                let columns = (((width + gap) / (172.0 + gap)) as usize).max(1);
+                let card_width = (width - gap * (columns - 1) as f32) / columns as f32;
+                for row in recent.chunks(columns) {
+                    ui.horizontal_top(|ui| {
+                        for p in row {
+                            actions.push((recent_card(app, ui, p, card_width, &look), p));
+                        }
+                    });
+                    ui.add_space(6.0);
                 }
-            });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    for p in &recent {
+                        actions.push((recent_tile(app, ui, p), p));
+                    }
+                });
+            }
         };
         if phone {
             tiles(ui);
@@ -1098,6 +1114,123 @@ fn recent_tile(app: &mut App, ui: &mut Ui, path: &std::path::Path) -> RecentActi
     recent_actions(app, ui, path, resp, xr, on_tile, exists)
 }
 
+/// A recent drawing on the enhanced screen, with a thumbnail and file details.
+fn recent_card(
+    app: &mut App,
+    ui: &mut Ui,
+    path: &Path,
+    width: f32,
+    look: &RowLook<'_>,
+) -> RecentAction {
+    let exists = crate::file_presence::exists(path, Some(ui.ctx()));
+    let thumb = if exists {
+        app.recent_thumbnail(ui.ctx(), path)
+    } else {
+        None
+    };
+    let tile_size = egui::vec2(width, RECENT_TILE.y);
+    let (rect, _) = ui.allocate_exact_size(tile_size, egui::Sense::hover());
+    let resp = ui.interact(rect, recent_row_id(path), egui::Sense::click());
+    let on_tile = ui.rect_contains_pointer(rect);
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        8,
+        if exists && on_tile {
+            Tokens::tool_hover()
+        } else {
+            Tokens::control_fill()
+        },
+        egui::Stroke::new(1.0, Tokens::border()),
+        egui::StrokeKind::Inside,
+    );
+    let inset = (width * 0.25).min(8.0);
+    let thumb_size = egui::vec2(width - inset * 2.0, 94.0);
+    let radius = 4_u8;
+    let frame = egui::Rect::from_min_size(rect.min + egui::Vec2::splat(inset), thumb_size);
+    painter.rect_filled(
+        frame,
+        radius,
+        if thumb.is_some() {
+            egui::Color32::WHITE
+        } else {
+            Tokens::panel()
+        },
+    );
+    if let Some(t) = &thumb {
+        let size = t.size_vec2();
+        let scale = (thumb_size.x / size.x.max(1.0)).min(thumb_size.y / size.y.max(1.0));
+        let r = egui::Rect::from_center_size(frame.center(), size * scale);
+        painter.image(
+            t.id(),
+            r,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+    } else {
+        icons::draw_action(
+            &painter.with_clip_rect(frame),
+            egui::Rect::from_center_size(frame.center(), egui::Vec2::splat(28.0)),
+            icons::Action::New,
+            Tokens::text_dim(),
+        );
+    }
+    painter.rect_stroke(
+        frame,
+        radius,
+        egui::Stroke::new(1.0, Tokens::border()),
+        egui::StrokeKind::Inside,
+    );
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let color = if exists {
+        Tokens::text()
+    } else {
+        Tokens::text_dim()
+    };
+    let clip = egui::Rect::from_min_max(
+        egui::pos2(frame.left(), frame.bottom()),
+        egui::pos2(frame.right(), rect.bottom()),
+    );
+    let caption = painter.with_clip_rect(clip);
+    caption.text(
+        frame.left_bottom() + egui::vec2(0.0, 6.0),
+        egui::Align2::LEFT_TOP,
+        name,
+        egui::FontId::proportional(13.0),
+        color,
+    );
+    if let Some(info) = exists.then(|| crate::file_presence::info(path)).flatten() {
+        let size = info.size.map(|bytes| localized_size(bytes, look.language));
+        let date = info
+            .modified
+            .zip(look.today)
+            .map(|(modified, today)| localized_date(modified, today, look.tz, look.language));
+        let details = [size, date]
+            .into_iter()
+            .flatten()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("  ·  ");
+        if !details.is_empty() {
+            caption.text(
+                frame.left_bottom() + egui::vec2(0.0, 25.0),
+                egui::Align2::LEFT_TOP,
+                details,
+                egui::FontId::proportional(10.0),
+                Tokens::text_dim(),
+            );
+        }
+    }
+    let xr = egui::Rect::from_min_size(
+        egui::pos2(frame.right() - RECENT_X - 2.0, frame.top() + 2.0),
+        egui::vec2(RECENT_X, RECENT_X),
+    );
+    recent_actions(app, ui, path, resp, xr, on_tile, exists)
+}
+
 fn workspace(app: &mut App, ui: &mut Ui) {
     ui.horizontal_top(|ui| {
         ui.add_space(24.0);
@@ -1427,23 +1560,28 @@ mod tests {
             app.settings.recent_as_tiles = grid;
             run(&ctx, &mut app, Vec::new());
             let top = run(&ctx, &mut app, Vec::new()).expect("New Document");
-            let height = ctx
-                .read_response(recent_row_id(&path))
-                .expect("row")
-                .rect
-                .height();
+            let rect = ctx.read_response(recent_row_id(&path)).expect("row").rect;
             let pin = ctx.read_response(recent_row_id(&path).with("pin"));
             assert_eq!(pin.is_some(), enhanced);
-            (top, height)
+            (top, rect)
         };
-        let (top, height) = layout(false, false);
-        assert_eq!(height, RECENT_ROW.y);
-        assert_eq!(layout(false, true), (top, RECENT_TILE.y));
-        let (banner, height) = layout(true, false);
+        let (top, list) = layout(false, false);
+        assert_eq!(list.height(), RECENT_ROW.y);
+        let (grid_top, tile) = layout(false, true);
+        assert_eq!(grid_top, top);
+        assert_eq!(tile.size(), RECENT_TILE);
+        let (banner, enhanced_list) = layout(true, false);
         assert!(banner > top);
-        assert_eq!(height, RECENT_ROW.y);
-        assert_eq!(layout(true, true), (banner, RECENT_TILE.y));
-        assert_eq!(layout(false, false), (top, RECENT_ROW.y));
+        assert_eq!(enhanced_list.height(), RECENT_ROW.y);
+        let (card_top, card) = layout(true, true);
+        assert_eq!(card_top, banner);
+        assert!((card.height() - RECENT_TILE.y).abs() < 0.5);
+        assert!(
+            card.width() > RECENT_TILE.x,
+            "card fills its column: {card:?}"
+        );
+        assert_eq!(layout(false, true), (top, tile));
+        assert_eq!(layout(false, false), (top, list));
     }
 
     #[test]
