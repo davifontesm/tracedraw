@@ -18,6 +18,12 @@ de boas-vindas; [[menu.file.clear_recent]] esvazia a lista. Para tirar só um
 desenho da lista da Tela de boas-vindas, aponte para ele e clique no x à
 direita, ou clique nele com o botão direito e escolha
 [[welcome.remove_recent]]; o arquivo continua onde está.
+
+Com o modo Avançado ativo, [[options.recent_as_tiles]], em Geral, mostra uma grade.
+Em Personalização > Aparência, [[options.enhanced_welcome]] adiciona atalhos de tamanho de página,
+busca, ordenação e fixação. Desativar essa opção oculta os itens fixados e mantém suas preferências.
+O TraceDraw pede confirmação ao limpar a lista se houver itens fixados ou se a tela aprimorada estiver ativa.
+
 [[menu.file > menu.file.import]] (<kbd>Ctrl+I</kbd>) acrescenta o conteúdo de
 um arquivo ao desenho aberto; veja [Importar arquivos](../file-formats/import.md).
 

@@ -287,7 +287,7 @@ impl NewDocState {
         Units::from_id(&self.settings.values.units)
     }
 
-    fn set_page_size(&mut self, name: &str, size: Size) {
+    pub(crate) fn set_page_size(&mut self, name: &str, size: Size) {
         let v = &mut self.settings.values;
         let landscape = v.width_mm > v.height_mm;
         v.page_size = name.to_string();

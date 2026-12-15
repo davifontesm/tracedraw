@@ -4467,6 +4467,10 @@ fn appearance_page(app: &mut App, ui: &mut Ui) {
     let adv = advanced(app);
     if adv {
         ui.checkbox(
+            &mut app.settings.enhanced_welcome,
+            tr("options.enhanced_welcome"),
+        );
+        ui.checkbox(
             &mut app.settings.center_dialogs,
             tr("options.center_dialogs"),
         )

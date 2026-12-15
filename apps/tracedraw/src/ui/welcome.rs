@@ -1,13 +1,14 @@
 //! Welcome Screen: Get Started (new, open, recent documents), Workspace,
 //! What's New, Learn, Templates.
 
-use crate::ui::btn_icons::IconUi;
 use crate::app::{App, WelcomeTab};
 use crate::i18n::{tr, trf};
 use crate::theme::Tokens;
-use crate::ui::icons;
+use crate::ui::btn_icons::IconUi;
 use crate::ui::tips::RichTip;
+use crate::ui::{brand, icons};
 use egui::Ui;
+use std::path::{Path, PathBuf};
 
 /// One release in the What's New history: its version, its release date
 /// and the language keys of its short title and its paragraph.
@@ -109,12 +110,21 @@ pub fn welcome_screen(app: &mut App, ui: &mut Ui) {
     // are not text to select, and a drag over them selects nothing
     // (#3206). What's New's paragraphs stay selectable to copy.
     ui.style_mut().interaction.selectable_labels = false;
-    ui.add_space(8.0);
+    let banner = app.settings.enhanced_welcome && ui.available_height() >= 300.0;
+    if banner {
+        ui.add_space(12.0);
+        welcome_banner(ui);
+        ui.add_space(6.0);
+    } else {
+        ui.add_space(8.0);
+    }
     // The tabs go on to a second line on a narrow screen (#1691).
     ui.horizontal_wrapped(|ui| {
         ui.add_space(24.0);
-        ui.heading(egui::RichText::new("TraceDraw").size(26.0));
-        ui.add_space(30.0);
+        if !banner {
+            ui.heading(egui::RichText::new("TraceDraw").size(26.0));
+            ui.add_space(30.0);
+        }
         for (tab, key) in [
             (WelcomeTab::GetStarted, "welcome.get_started"),
             (WelcomeTab::Workspace, "welcome.workspace"),
@@ -164,6 +174,38 @@ pub fn welcome_screen(app: &mut App, ui: &mut Ui) {
         });
 }
 
+fn welcome_banner(ui: &mut Ui) {
+    let icon = brand::icon(ui.ctx());
+    let (slot, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 93.0), egui::Sense::hover());
+    let rect = slot.shrink2(egui::vec2(12.0, 0.0));
+    let painter = ui.painter_at(rect);
+    let radius = egui::CornerRadius::same(12);
+    painter.rect_filled(rect, radius, brand::BOTTOM);
+    let artwork = rect.shrink(2.0);
+    let brand_painter = painter.with_clip_rect(artwork.shrink(2.0));
+    brand::curves(&brand_painter, artwork, 0.65, &[0.42, 0.78]);
+    let icon_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + 47.0, rect.center().y),
+        egui::Vec2::splat(44.0),
+    );
+    brand::paint_icon(&painter, icon.as_ref(), icon_rect);
+    let name = brand::name_galley(&painter, 27.0);
+    let left = icon_rect.right() + 15.0;
+    painter.galley(
+        egui::pos2(left, rect.top() + 16.0),
+        name,
+        egui::Color32::WHITE,
+    );
+    painter.text(
+        egui::pos2(left + 1.0, rect.bottom() - 17.0),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{} {}", tr("dialog.version"), env!("CARGO_PKG_VERSION")),
+        egui::FontId::proportional(12.0),
+        brand::TAGLINE,
+    );
+}
+
 fn big_button(ui: &mut Ui, icon: icons::Action, title: String, subtitle: String) -> bool {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(240.0, 64.0), egui::Sense::click());
     let bg = if resp.hovered() {
@@ -172,10 +214,10 @@ fn big_button(ui: &mut Ui, icon: icons::Action, title: String, subtitle: String)
         Tokens::panel()
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, 4.0, bg);
+    painter.rect_filled(rect, crate::theme::corner_radius(4), bg);
     painter.rect_stroke(
         rect,
-        4.0,
+        crate::theme::corner_radius(4),
         egui::Stroke::new(1.0, Tokens::border()),
         egui::epaint::StrokeKind::Inside,
     );
@@ -208,11 +250,18 @@ fn big_button(ui: &mut Ui, icon: icons::Action, title: String, subtitle: String)
 }
 
 fn get_started(app: &mut App, ui: &mut Ui) {
-    // On a phone the recent documents go under the buttons and the page
-    // scrolls: side by side they need some 700 points (#1301, #1691).
-    if crate::ui::phone::phone() {
+    // On a phone, or when the banner leaves too little room for the
+    // action buttons or the recent documents, scroll the whole page.
+    const MIN_COLUMNS_HEIGHT: f32 = 320.0;
+    if crate::ui::phone::phone()
+        || (app.settings.enhanced_welcome
+            && (ui.available_width() < 640.0 || ui.available_height() < MIN_COLUMNS_HEIGHT))
+    {
         egui::ScrollArea::vertical()
             .id_salt("welcome_get_started")
+            // On a short screen, the space left under the banner can be
+            // smaller than egui's usual 64-point minimum for a scroll area.
+            .min_scrolled_height(if app.settings.enhanced_welcome { 0.0 } else { 64.0 })
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {
@@ -260,7 +309,13 @@ fn start_buttons(app: &mut App, ui: &mut Ui) {
     ) {
         app.request_new_document();
     }
-    ui.add_space(8.0);
+    if app.settings.enhanced_welcome {
+        ui.add_space(6.0);
+        quick_page_sizes(app, ui);
+        ui.add_space(14.0);
+    } else {
+        ui.add_space(8.0);
+    }
     if big_button(
         ui,
         icons::Action::Template,
@@ -296,16 +351,231 @@ fn start_buttons(app: &mut App, ui: &mut Ui) {
     crate::ui::thanks::welcome_card(app, ui);
 }
 
+fn quick_page_sizes(app: &mut App, ui: &mut Ui) {
+    use tracedraw_core::document::paper;
+    let mut choice = None;
+    ui.horizontal_wrapped(|ui| {
+        for (name, size) in [
+            ("A4", paper::A4),
+            ("A3", paper::A3),
+            ("Letter", paper::LETTER),
+        ] {
+            if ui.small_button(name).clicked() {
+                choice = Some(Some((name, size)));
+            }
+        }
+        let values = &app.settings.new_document.values;
+        if ui
+            .small_button(tr("welcome.last_size"))
+            .on_hover_text(format!(
+                "{:.1} × {:.1} mm",
+                values.width_mm, values.height_mm
+            ))
+            .clicked()
+        {
+            choice = Some(None);
+        }
+    });
+    if let Some(choice) = choice {
+        let mut state = crate::new_document::NewDocState::from_settings(
+            &app.settings.new_document,
+            app.peek_untitled_name(),
+        );
+        if let Some((name, size)) = choice {
+            state.set_page_size(name, size);
+        }
+        if app.settings.show_new_document_dialog {
+            app.dialog = crate::ui::dialogs::Dialog::NewDocument(state);
+        } else {
+            crate::new_document::create(app, &state);
+            app.settings.save();
+        }
+    }
+}
+
+const RECENT_VIEW: &str = "welcome_recent_view";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum RecentSort {
+    #[default]
+    Date,
+    Name,
+    Size,
+}
+
+impl RecentSort {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Date => "welcome.col_modified",
+            Self::Name => "welcome.col_name",
+            Self::Size => "welcome.col_size",
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct RecentView {
+    search: String,
+    sort: RecentSort,
+}
+
+/// Pins stay available when the recent-file limit would have aged them out.
+pub(crate) fn recent_paths(settings: &crate::settings::Settings) -> Vec<PathBuf> {
+    if !settings.enhanced_welcome {
+        return settings
+            .recent_files
+            .iter()
+            .take(settings.recent_documents_kept())
+            .cloned()
+            .collect();
+    }
+    let mut paths = settings.pinned_recents.clone();
+    let mut seen: std::collections::HashSet<_> = paths.iter().cloned().collect();
+    paths.extend(
+        settings
+            .recent_files
+            .iter()
+            .take(settings.recent_documents_kept())
+            .filter(|path| seen.insert((*path).clone()))
+            .cloned(),
+    );
+    paths
+}
+
+fn sort_recents(
+    recents: &mut [PathBuf],
+    pinned: &[PathBuf],
+    sort: RecentSort,
+    info: impl Fn(&Path) -> Option<crate::file_presence::FileInfo>,
+) {
+    recents.sort_by_cached_key(|path| {
+        use std::cmp::Reverse;
+        let metadata = match sort {
+            RecentSort::Name => None,
+            _ => info(path),
+        };
+        let name = if sort == RecentSort::Name {
+            path.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase()
+        } else {
+            String::new()
+        };
+        (
+            !pinned.contains(path),
+            name,
+            match sort {
+                RecentSort::Size => Reverse(metadata.and_then(|f| f.size)),
+                _ => Reverse(None),
+            },
+            match sort {
+                RecentSort::Date => Reverse(metadata.and_then(|f| f.modified)),
+                _ => Reverse(None),
+            },
+        )
+    });
+}
+
+fn localized_size(bytes: u64, language: &str) -> String {
+    let text = crate::export::human_size(bytes.try_into().unwrap_or(usize::MAX));
+    match language {
+        "ar" => text.replace('.', "٫"),
+        "en" | "zh-CN" | "zh-TW" | "hi" | "bn" | "ja" | "ko" | "lo" => text,
+        _ => text.replace('.', ","),
+    }
+}
+
+fn localized_date(
+    seconds: i64,
+    today: jiff::civil::Date,
+    tz: &jiff::tz::TimeZone,
+    language: &str,
+) -> String {
+    let Ok(timestamp) = jiff::Timestamp::from_second(seconds) else {
+        return String::new();
+    };
+    let local = timestamp.to_zoned(tz.clone());
+    if local.date() == today {
+        let time = local.strftime("%H:%M").to_string();
+        return trf("welcome.today_at", &[("time", &time)]);
+    }
+    let pattern = match language {
+        "en" => "%m/%d/%Y %H:%M",
+        "zh-CN" | "zh-TW" | "ja" => "%Y/%m/%d %H:%M",
+        "ko" => "%Y. %m. %d. %H:%M",
+        "de" | "ru" | "uk" | "cs" | "pl" | "tr" => "%d.%m.%Y %H:%M",
+        "nl" | "id" => "%d-%m-%Y %H:%M",
+        "eo" => "%Y-%m-%d %H:%M",
+        _ => "%d/%m/%Y %H:%M",
+    };
+    local.strftime(pattern).to_string()
+}
+
 /// The recent documents heading, list and Clear button; the list scrolls
 /// on its own except on a `phone`, whose whole page scrolls.
 fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
     ui.strong(tr("welcome.recent_documents"));
     // As many as Options > General keeps (#4608); a lower number set
     // there leaves out the oldest until the list is next written.
-    let kept = app.settings.recent_documents_kept();
-    let recent: Vec<_> = app.settings.recent_files.iter().take(kept).cloned().collect();
+    let enhanced = app.settings.enhanced_welcome;
+    let mut recent = recent_paths(&app.settings);
     if recent.is_empty() {
         ui.label(egui::RichText::new(tr("welcome.no_recent")).color(Tokens::text_dim()));
+    }
+    if enhanced && !recent.is_empty() {
+        let id = egui::Id::new(RECENT_VIEW);
+        let mut view: RecentView = ui.data(|data| data.get_temp(id)).unwrap_or_default();
+        ui.add_space(3.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut view.search)
+                    .hint_text(tr("font_manager.search"))
+                    .desired_width(180.0),
+            );
+            egui::ComboBox::from_id_salt("welcome_order")
+                .selected_text(tr(view.sort.label()))
+                .width(100.0)
+                .show_ui(ui, |ui| {
+                    for sort in [RecentSort::Date, RecentSort::Name, RecentSort::Size] {
+                        ui.selectable_value(&mut view.sort, sort, tr(sort.label()));
+                    }
+                })
+                .response
+                .on_hover_text(tr("fxp.sort_key"));
+            let grid = &mut app.settings.recent_as_tiles;
+            let changed = ui
+                .selectable_value(grid, true, tr("page_overview.grid"))
+                .changed();
+            if ui
+                .selectable_value(grid, false, tr("docker.cs_view_list"))
+                .changed()
+                || changed
+            {
+                app.settings.save();
+            }
+        });
+        let query = view.search.trim().to_lowercase();
+        if !query.is_empty() {
+            recent.retain(|path| path.to_string_lossy().to_lowercase().contains(&query));
+        }
+        for path in &recent {
+            crate::file_presence::exists(path, Some(ui.ctx()));
+        }
+        sort_recents(
+            &mut recent,
+            &app.settings.pinned_recents,
+            view.sort,
+            crate::file_presence::info,
+        );
+        ui.data_mut(|data| data.insert_temp(id, view));
+        if recent.is_empty() {
+            ui.label(tr("welcome.no_matches"));
+            if ui.small_button(tr("menu.file.clear_recent")).clicked() {
+                clear_recent(app);
+            }
+            return;
+        }
     }
     ui.add_space(4.0);
     // The list has a scroll area of its own, as tall as the window
@@ -323,7 +593,9 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
     // over the folder.
     let table = !phone && ui.available_width() >= TABLE_MIN_WIDTH && !recent.is_empty();
     let tz = jiff::tz::TimeZone::system();
-    let look = RowLook { table, tz: &tz };
+    let today = enhanced.then(|| jiff::Timestamp::now().to_zoned(tz.clone()).date());
+    let language = today.map(|_| crate::i18n::language()).unwrap_or_default();
+    let look = RowLook { table, tz: &tz, today, language: &language };
     if app.settings.recent_as_tiles && !recent.is_empty() {
         // Options > General: large thumbnails in a grid (D#5496).
         let mut tiles = |ui: &mut Ui| {
@@ -372,19 +644,35 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
                 app.show_welcome = false;
             }
             RecentAction::Remove => app.remove_recent(p),
+            RecentAction::TogglePin => {
+                let pins = &mut app.settings.pinned_recents;
+                if pins.contains(p) {
+                    pins.retain(|pin| pin != p);
+                } else {
+                    pins.push(p.clone());
+                }
+                app.settings.save();
+            }
         }
     }
-    if !app.settings.recent_files.is_empty()
+    if !recent.is_empty()
         && ui.small_button(tr("menu.file.clear_recent")).clicked()
     {
-        app.settings.recent_files.clear();
-        app.settings.save();
-        crate::thumbnails::clear();
-        app.recent_thumbs.clear();
+        clear_recent(app);
     }
 }
 
-/// What a click on a recent document's row asks for.
+pub(crate) fn clear_recent(app: &mut App) {
+    if app.settings.enhanced_welcome || !app.settings.pinned_recents.is_empty() {
+        app.dialog = crate::ui::dialogs::Dialog::ConfirmClearRecent;
+    } else {
+        app.settings.recent_files.clear();
+        crate::thumbnails::clear();
+        app.recent_thumbs.clear();
+        app.settings.save();
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RecentAction {
     None,
@@ -392,6 +680,7 @@ enum RecentAction {
     /// Take it off the list (the x on the row, or the row's right-click
     /// menu), #1152.
     Remove,
+    TogglePin,
 }
 
 /// The id of the recent documents row of `path`.
@@ -433,8 +722,9 @@ const TABLE_COLUMNS: [(&str, f32); 4] = [
 /// How the recent rows are laid out this frame.
 struct RowLook<'a> {
     table: bool,
-    /// The time zone the last edits are shown in.
     tz: &'a jiff::tz::TimeZone,
+    today: Option<jiff::civil::Date>,
+    language: &'a str,
 }
 
 /// The left edges and widths of the table's columns in a row spanning
@@ -508,7 +798,7 @@ fn recent_row(app: &mut App, ui: &mut Ui, path: &std::path::Path, look: &RowLook
     let on_row = ui.rect_contains_pointer(rect);
     let painter = ui.painter();
     if exists && on_row {
-        painter.rect_filled(rect, 2.0, Tokens::tool_hover());
+        painter.rect_filled(rect, crate::theme::corner_radius(2), Tokens::tool_hover());
     }
     let frame = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), THUMB);
     painter.rect_filled(frame, 0.0, egui::Color32::WHITE);
@@ -556,11 +846,20 @@ fn recent_row(app: &mut App, ui: &mut Ui, path: &std::path::Path, look: &RowLook
             .unwrap_or_default();
         let size = info
             .size
-            .map(|b| crate::export::human_size(usize::try_from(b).unwrap_or(usize::MAX)))
+            .map(|b| {
+                if look.today.is_some() {
+                    localized_size(b, look.language)
+                } else {
+                    crate::export::human_size(usize::try_from(b).unwrap_or(usize::MAX))
+                }
+            })
             .unwrap_or_default();
         let date = info
             .modified
-            .map(|t| crate::time_tracker::date_time(t, look.tz))
+            .map(|t| match look.today {
+                Some(today) => localized_date(t, today, look.tz, look.language),
+                None => crate::time_tracker::date_time(t, look.tz),
+            })
             .unwrap_or_default();
         let cells = [
             (name, 13.0, color),
@@ -608,24 +907,70 @@ fn recent_row(app: &mut App, ui: &mut Ui, path: &std::path::Path, look: &RowLook
         egui::pos2(rect.right() - X / 2.0 - 4.0, rect.center().y),
         egui::vec2(X, X),
     );
-    recent_actions(app, ui, path, resp, on_row.then_some(xr), exists)
+    recent_actions(app, ui, path, resp, xr, on_row, exists)
 }
 
 /// What the pointer asks of a recent document's row or tile: the x at
-/// `remove` (shown while the pointer is on it), Remove from List in the
-/// right-click menu, or a click that opens it.
+/// `xr` (shown while hovered), a pin in the enhanced screen, Remove
+/// from List in the right-click menu, or a click that opens it.
 fn recent_actions(
     app: &mut App,
     ui: &mut Ui,
     path: &std::path::Path,
     resp: egui::Response,
-    remove: Option<egui::Rect>,
+    xr: egui::Rect,
+    hovered: bool,
     exists: bool,
 ) -> RecentAction {
     let mut action = RecentAction::None;
+    let pinned = app.settings.enhanced_welcome && app.settings.pinned_recents.iter().any(|p| p == path);
+    if app.settings.enhanced_welcome && (pinned || hovered) {
+        let key = if pinned {
+            "welcome.unpin"
+        } else {
+            "comments.pin"
+        };
+        let painter = ui.painter();
+        let pin = egui::Rect::from_center_size(
+            xr.center() - egui::vec2(24.0, 0.0),
+            egui::Vec2::splat(22.0),
+        );
+        let button = ui
+            .interact(pin, recent_row_id(path).with("pin"), egui::Sense::click())
+            .rich_tip(crate::ui::tips::pair(key, if pinned { "welcome.unpin_desc" } else { "welcome.pin_desc" }));
+        button.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, pinned, tr(key))
+        });
+        let (fill, ink) = if pinned {
+            (Tokens::menu_hover(), crate::theme::on_highlight())
+        } else if button.hovered() || button.has_focus() {
+            (Tokens::tool_hover(), Tokens::text())
+        } else {
+            (Tokens::panel(), Tokens::text_dim())
+        };
+        painter.rect_filled(pin, 6_u8, fill);
+        if button.has_focus() || (pinned && button.hovered()) {
+            painter.rect_stroke(
+                pin,
+                6_u8,
+                egui::Stroke::new(1.0, Tokens::ACCENT),
+                egui::StrokeKind::Inside,
+            );
+        }
+        crate::ui::btn_icons::draw_b(
+            painter,
+            egui::Rect::from_center_size(pin.center(), egui::Vec2::splat(15.0)),
+            crate::ui::btn_icons::B::Pin,
+            ink,
+        );
+        if button.clicked() {
+            action = RecentAction::TogglePin;
+        }
+    }
+
     // The x shows only while the pointer is on the row; added after the
     // row, it takes the click before the row does.
-    if let Some(xr) = remove {
+    if hovered {
         let x = ui
             .interact(xr, remove_recent_id(path), egui::Sense::click())
             .rich_tip(crate::ui::tips::keyed("welcome.remove_recent"));
@@ -689,7 +1034,7 @@ fn recent_tile(app: &mut App, ui: &mut Ui, path: &std::path::Path) -> RecentActi
     let on_tile = ui.rect_contains_pointer(rect);
     let painter = ui.painter();
     if exists && on_tile {
-        painter.rect_filled(rect, 2.0, Tokens::tool_hover());
+        painter.rect_filled(rect, crate::theme::corner_radius(2), Tokens::tool_hover());
     }
     let frame = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), TILE_THUMB);
     painter.rect_filled(frame, 0.0, egui::Color32::WHITE);
@@ -734,7 +1079,7 @@ fn recent_tile(app: &mut App, ui: &mut Ui, path: &std::path::Path) -> RecentActi
         egui::pos2(frame.right() - RECENT_X - 2.0, frame.top() + 2.0),
         egui::vec2(RECENT_X, RECENT_X),
     );
-    recent_actions(app, ui, path, resp, on_tile.then_some(xr), exists)
+    recent_actions(app, ui, path, resp, xr, on_tile, exists)
 }
 
 fn workspace(app: &mut App, ui: &mut Ui) {
@@ -1047,6 +1392,158 @@ mod tests {
         let cols = table_columns(row.left(), row.right());
         assert!(cols[2].0 > cols[1].0 && cols[3].0 > cols[2].0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn large_thumbnails_and_the_banner_are_independent_and_reversible() {
+        if crate::files::WEB {
+            return;
+        }
+        let mut app = App::headless();
+        app.show_welcome = true;
+        app.welcome_tab = WelcomeTab::GetStarted;
+        let path = PathBuf::from("drawing.tdraw");
+        app.settings.recent_files = vec![path.clone()];
+        let ctx = crate::theme::ui_context();
+        let mut layout = |enhanced, grid| {
+            app.settings.enhanced_welcome = enhanced;
+            app.settings.recent_as_tiles = grid;
+            run(&ctx, &mut app, Vec::new());
+            let top = run(&ctx, &mut app, Vec::new()).expect("New Document");
+            let height = ctx
+                .read_response(recent_row_id(&path))
+                .expect("row")
+                .rect
+                .height();
+            (top, height)
+        };
+        let (top, height) = layout(false, false);
+        assert_eq!(height, RECENT_ROW.y);
+        assert_eq!(layout(false, true), (top, RECENT_TILE.y));
+        let (banner, height) = layout(true, false);
+        assert!(banner > top);
+        assert_eq!(height, RECENT_ROW.y);
+        assert_eq!(layout(true, true), (banner, RECENT_TILE.y));
+        assert_eq!(layout(false, false), (top, RECENT_ROW.y));
+    }
+
+    #[test]
+    fn a_short_enhanced_phone_page_scrolls_to_the_last_card() {
+        if crate::files::WEB {
+            return;
+        }
+        let mut app = App::headless();
+        app.show_welcome = true;
+        app.welcome_tab = WelcomeTab::GetStarted;
+        app.settings.enhanced_welcome = true;
+        app.settings.recent_as_tiles = true;
+        app.settings.thanks_card_seen = true;
+        let paths: Vec<_> = (0..6)
+            .map(|i| PathBuf::from(format!("drawing-{i}.tdraw")))
+            .collect();
+        app.settings.recent_files = paths.clone();
+        let ctx = crate::theme::ui_context();
+        let frame = |app: &mut App, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(360.0, 400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                crate::ui::phone::update(ui.ctx());
+                egui::CentralPanel::default().show(ui, |ui| welcome_screen(app, ui));
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut app, vec![]);
+        frame(
+            &mut app,
+            vec![egui::Event::PointerMoved(egui::pos2(180.0, 340.0))],
+        );
+        let bottom = || {
+            ctx.read_response(recent_row_id(paths.last().unwrap()))
+                .unwrap()
+                .rect
+                .bottom()
+        };
+        assert!(bottom() > 400.0);
+        for _ in 0..40 {
+            frame(
+                &mut app,
+                vec![egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: egui::vec2(0.0, -10.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        for _ in 0..30 {
+            frame(&mut app, vec![]);
+        }
+        crate::ui::phone::set_phone(false);
+        assert!(bottom() <= 400.0, "last card bottom: {}", bottom());
+    }
+
+    #[test]
+    fn pinned_documents_stay_above_sorted_recents() {
+        let mut settings = crate::settings::Settings::default();
+        let pinned = PathBuf::from("pinned.tdraw");
+        let small = PathBuf::from("alpha.tdraw");
+        let big = PathBuf::from("beta.tdraw");
+        settings.recent_documents = 2;
+        settings.recent_files = vec![small.clone(), big.clone()];
+        settings.pinned_recents.push(pinned.clone());
+        assert_eq!(recent_paths(&settings), [small.clone(), big.clone()]);
+        settings.enhanced_welcome = true;
+        let mut paths = recent_paths(&settings);
+        sort_recents(
+            &mut paths,
+            &settings.pinned_recents,
+            RecentSort::Size,
+            |path| {
+                let size = if path == big { 100 } else { 10 };
+                Some(crate::file_presence::FileInfo {
+                    size: Some(size),
+                    modified: None,
+                })
+            },
+        );
+        assert_eq!(paths, [pinned.clone(), big.clone(), small.clone()]);
+        sort_recents(
+            &mut paths,
+            &settings.pinned_recents,
+            RecentSort::Name,
+            |_| None,
+        );
+        assert_eq!(paths, [pinned, small, big]);
+    }
+
+    #[test]
+    fn recent_metadata_follows_brazilian_portuguese() {
+        crate::i18n::with_thread_language("pt-BR", || {
+            let tz = jiff::tz::TimeZone::UTC;
+            let time = jiff::civil::datetime(2026, 12, 11, 14, 2, 0, 0)
+                .to_zoned(tz.clone())
+                .expect("local time");
+            assert_eq!(localized_size(24_851_251, "pt-BR"), "23,7 MB");
+            assert_eq!(
+                localized_date(time.timestamp().as_second(), time.date(), &tz, "pt-BR"),
+                "Hoje, 14:02",
+            );
+            assert_eq!(
+                localized_date(
+                    time.timestamp().as_second(),
+                    jiff::civil::date(2026, 12, 12),
+                    &tz,
+                    "pt-BR"
+                ),
+                "11/12/2026 14:02",
+            );
+        });
     }
 
     /// #1288: recent documents below the window are reached with the

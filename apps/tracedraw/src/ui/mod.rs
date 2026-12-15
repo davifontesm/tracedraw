@@ -770,6 +770,20 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
         .rect;
     tab_focus::set_menu_bar(&ctx, menu_bar);
     crate::frame_mark("the menus");
+    if app.settings.enhanced_welcome && app.show_welcome && !app.has_document() {
+        app.bar_rows.clear();
+        app.palette_bands.clear();
+        app.side_marks.clear();
+        Panel::top("document_tabs")
+            .frame(Frame::new().fill(Tokens::tab_strip()))
+            .show_separator_line(false)
+            .show(ui, |ui| tabs::document_tabs(app, ui));
+        if !app.show_welcome {
+            ctx.request_repaint();
+        }
+        start_page(app, ui, &ctx);
+        return;
+    }
     // The bars, where the layout puts them (see bars.rs). Outer panels
     // come first: the status bar (at the very bottom, or right under the
     // menu bar), then the toolbars, then the palettes and the toolbox.
@@ -1033,25 +1047,8 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
             .show(ui, |ui| tabs::document_tabs(app, ui));
     }
 
-    if app.show_welcome {
-        egui::CentralPanel::default()
-            .frame(Frame::new().fill(Tokens::panel()))
-            .show(ui, |ui| welcome::welcome_screen(app, ui));
-        update_card::show(app, &ctx);
-        command_search::show(app, &ctx);
-        crate::ui::workflow::window(app, &ctx);
-        dialogs::show(app, &ctx);
-        return;
-    }
-    // The Welcome Screen closed and no drawing open: an empty workspace.
-    if !app.has_document() {
-        egui::CentralPanel::default()
-            .frame(Frame::new().fill(Tokens::panel()))
-            .show(ui, |_| {});
-        update_card::show(app, &ctx);
-        command_search::show(app, &ctx);
-        crate::ui::workflow::window(app, &ctx);
-        dialogs::show(app, &ctx);
+    if app.show_welcome || !app.has_document() {
+        start_page(app, ui, &ctx);
         return;
     }
     if app.page_sorter && !app.multipage {
@@ -1107,6 +1104,20 @@ fn root_frame(app: &mut App, ui: &mut Ui) {
     if app.engine.revision() != before {
         ctx.request_repaint();
     }
+}
+
+fn start_page(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(Tokens::panel()))
+        .show(ui, |ui| {
+            if app.show_welcome {
+                welcome::welcome_screen(app, ui);
+            }
+        });
+    update_card::show(app, ctx);
+    command_search::show(app, ctx);
+    crate::ui::workflow::window(app, ctx);
+    dialogs::show(app, ctx);
 }
 
 /// The docker column at `place` (its side's edge at the left when

@@ -3840,7 +3840,11 @@ fn file_menu(app: &mut App, ui: &mut Ui) {
             app.open_image_in_editor_dialog();
         }
     });
-    let recent = app.settings.recent_files.clone();
+    let recent = if app.settings.enhanced_welcome {
+        crate::ui::welcome::recent_paths(&app.settings)
+    } else {
+        app.settings.recent_files.clone()
+    };
     sub(ui, "menu.file.open_recent", |ui| {
         if recent.is_empty() {
             ui.add_enabled(
@@ -3865,10 +3869,7 @@ fn file_menu(app: &mut App, ui: &mut Ui) {
         if !recent.is_empty() {
             sep(ui);
             if item(ui, "menu.file.clear_recent", "", true) {
-                app.settings.recent_files.clear();
-                crate::thumbnails::clear();
-                app.recent_thumbs.clear();
-                app.settings.save();
+                crate::ui::welcome::clear_recent(app);
             }
         }
     });

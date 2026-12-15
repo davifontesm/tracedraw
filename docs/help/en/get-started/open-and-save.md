@@ -18,6 +18,12 @@ last edit in a table when the window is wide enough;
 take one drawing off the Welcome Screen list, point at it and click the x at
 its right, or right-click it and choose [[welcome.remove_recent]]; the file
 itself stays where it is.
+
+With Advanced mode on, [[options.recent_as_tiles]] in General shows a grid.
+In Customization > Appearance, [[options.enhanced_welcome]] adds quick page sizes,
+search, sorting and pins. Turning it off hides pins while keeping them saved.
+TraceDraw asks before clearing recent documents if pins exist or the enhanced screen is on.
+
 [[menu.file > menu.file.import]] (<kbd>Ctrl+I</kbd>) instead adds the
 content of a file to the drawing that is open; see
 [Importing files](../file-formats/import.md).

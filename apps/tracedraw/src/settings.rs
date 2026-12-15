@@ -337,6 +337,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved_palettes: Vec<crate::palette_gen::SavedPalette>,
     pub recent_files: Vec<PathBuf>,
+    #[serde(default)]
+    pub pinned_recents: Vec<PathBuf>,
     /// Options > General: how many documents the recent list keeps, 1 to
     /// `RECENT_DOCUMENTS_MAX` (#4608); the Welcome Screen shows them all,
     /// File > Open Recent the first 10.
@@ -344,7 +346,7 @@ pub struct Settings {
     pub recent_documents: usize,
     /// Options > General: the Welcome Screen shows the recent documents
     /// as large thumbnails in a grid instead of the list. Off by default.
-    #[serde(default)]
+    #[serde(default, alias = "large_recent_thumbnails")]
     pub recent_as_tiles: bool,
     pub workspace: String,
     /// Window > Workspace > Simple Interface: the menus and the toolbox
@@ -372,6 +374,8 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_box_size: Option<[f32; 2]>,
     pub show_welcome_on_start: bool,
+    #[serde(default)]
+    pub enhanced_welcome: bool,
     /// Help > Mark New Features, kept across starts and updates (#4325).
     pub mark_new_features: bool,
     /// Help > Mark TraceDraw-Only Features (#4680).
@@ -3742,6 +3746,7 @@ impl Default for Settings {
             interface_terms: Vec::new(),
             saved_palettes: Vec::new(),
             recent_files: Vec::new(),
+            pinned_recents: Vec::new(),
             recent_documents: default_recent_documents(),
             recent_as_tiles: false,
             workspace: "default".into(),
@@ -3753,6 +3758,7 @@ impl Default for Settings {
             search_field: true,
             search_box_size: None,
             show_welcome_on_start: true,
+            enhanced_welcome: false,
             mark_new_features: false,
             mark_own_features: false,
             last_run_version: String::new(),
@@ -4226,6 +4232,7 @@ impl Settings {
         Settings {
             saved_palettes: self.saved_palettes.clone(),
             recent_files: self.recent_files.clone(),
+            pinned_recents: self.pinned_recents.clone(),
             last_dir: self.last_dir.clone(),
             pattern_folder: self.pattern_folder.clone(),
             last_export_dir: self.last_export_dir.clone(),
@@ -4517,6 +4524,13 @@ impl Settings {
         // Browser uploads and downloads have no path to reopen.
         if crate::files::WEB {
             return;
+        }
+        if let Some(pinned) = self
+            .pinned_recents
+            .iter_mut()
+            .find(|p| same_document(p, path))
+        {
+            *pinned = path.to_path_buf();
         }
         self.recent_files.retain(|p| !same_document(p, path));
         self.recent_files.insert(0, path.to_path_buf());
@@ -5396,6 +5410,30 @@ mod tests {
                 .unwrap()
                 .alternate_splash
         );
+    }
+
+    #[test]
+    fn enhanced_welcome_is_opt_in() {
+        assert!(!Settings::default().enhanced_welcome);
+        let mut prefs: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!prefs.enhanced_welcome);
+        prefs.enhanced_welcome = true;
+        let saved = serde_json::to_string(&prefs).unwrap();
+        assert!(
+            serde_json::from_str::<Settings>(&saved)
+                .unwrap()
+                .enhanced_welcome
+        );
+    }
+
+    #[test]
+    fn recent_tiles_accept_the_previous_preview_preference() {
+        assert!(!Settings::default().recent_as_tiles);
+        let old: Settings = serde_json::from_str(r#"{"large_recent_thumbnails":true}"#).unwrap();
+        assert!(old.recent_as_tiles);
+        let saved = serde_json::to_value(old).unwrap();
+        assert_eq!(saved["recent_as_tiles"], true);
+        assert!(saved.get("large_recent_thumbnails").is_none());
     }
 
     /// A settings file of an older version keeps its language, whatever

@@ -20,6 +20,12 @@ bouton Ouvrir ou la liste de l'écran d'accueil ;
 liste de l'écran d'accueil, pointez-le et cliquez sur le x à sa droite, ou
 cliquez dessus avec le bouton droit et choisissez [[welcome.remove_recent]] ;
 le fichier lui-même reste à sa place.
+
+En mode avancé, [[options.recent_as_tiles]] dans Général affiche une grille.
+Dans Personnalisation > Apparence, [[options.enhanced_welcome]] ajoute des raccourcis de format de page,
+la recherche, le tri et l’épinglage. Désactiver cette option masque les éléments épinglés tout en les conservant.
+TraceDraw demande confirmation avant de vider la liste si des éléments sont épinglés ou si l’écran amélioré est actif.
+
 [[menu.file > menu.file.import]] (<kbd>Ctrl+I</kbd>) ajoute plutôt le contenu
 d'un fichier au dessin ouvert ; voir
 [Importer des fichiers](../file-formats/import.md).
