@@ -11,6 +11,11 @@ TraceDraw 以自己的格式 `.tdraw` 儲存繪圖，這種格式會保留所有
 
 繪圖會在新的分頁中開啟。若要開啟最近使用過的繪圖，請使用 [[menu.file > menu.file.open_recent]]、「開啟」按鈕的箭頭，或歡迎畫面上的清單；[[menu.file.clear_recent]] 會清空清單。若只要從歡迎畫面的清單移除一個繪圖，請指向它並按一下右側的 x，或在它上面按右鍵並選擇 [[welcome.remove_recent]]；檔案本身會保留在原處。[[menu.file > menu.file.import]]（<kbd>Ctrl+I</kbd>）則是將檔案的內容加入目前開啟的繪圖；請參閱[匯入檔案](../file-formats/import.md)。
 
+開啟進階模式後，「一般」中的 [[options.recent_as_tiles]] 可以切換成格狀檢視。
+在「自訂」>「外觀」中，[[options.enhanced_welcome]] 可加入快速紙張尺寸、搜尋、排序和釘選。
+關閉這個選項會隱藏釘選項目，同時保留釘選記錄。
+若有釘選項目或已啟用增強型歡迎畫面，清除清單前會要求確認。
+
 您也可以從檔案管理員將檔案拖曳到 TraceDraw。繪圖（例如 `.tdraw` 或 `.cdr` 檔案）放在標題列、功能表、工具列或文件分頁上時，會在自己的分頁中開啟；放在繪圖視窗上時，會匯入目前開啟的繪圖。拖曳時顯示的外框和標籤會說明將發生什麼事。在系統不告知指標位置的環境（Linux、macOS）中，繪圖會在分頁中開啟，圖片則會匯入。
 
 繪圖最初如何顯示（整個頁面、其物件、頁面寬度、實際大小，或儲存時的頁面、位置和縮放）由 [[menu.tools > menu.tools.options > menu.tools.options_app]] 的 [[options.display]] 頁面上的 [[options.open_view]] 設定。

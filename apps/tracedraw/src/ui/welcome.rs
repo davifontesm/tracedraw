@@ -261,7 +261,11 @@ fn get_started(app: &mut App, ui: &mut Ui) {
             .id_salt("welcome_get_started")
             // On a short screen, the space left under the banner can be
             // smaller than egui's usual 64-point minimum for a scroll area.
-            .min_scrolled_height(if app.settings.enhanced_welcome { 0.0 } else { 64.0 })
+            .min_scrolled_height(if app.settings.enhanced_welcome {
+                0.0
+            } else {
+                64.0
+            })
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {
@@ -419,7 +423,8 @@ struct RecentView {
     sort: RecentSort,
 }
 
-/// Pins stay available when the recent-file limit would have aged them out.
+/// Apply the recent-file limit (#4608) while keeping pins available when
+/// the enhanced Welcome Screen is enabled.
 pub(crate) fn recent_paths(settings: &crate::settings::Settings) -> Vec<PathBuf> {
     if !settings.enhanced_welcome {
         return settings
@@ -503,7 +508,7 @@ fn localized_date(
     let pattern = match language {
         "en" => "%m/%d/%Y %H:%M",
         "zh-CN" | "zh-TW" | "ja" => "%Y/%m/%d %H:%M",
-        "ko" => "%Y. %m. %d. %H:%M",
+        "ko" | "hu" => "%Y. %m. %d. %H:%M",
         "de" | "ru" | "uk" | "cs" | "pl" | "tr" => "%d.%m.%Y %H:%M",
         "nl" | "id" => "%d-%m-%Y %H:%M",
         "eo" => "%Y-%m-%d %H:%M",
@@ -516,8 +521,6 @@ fn localized_date(
 /// on its own except on a `phone`, whose whole page scrolls.
 fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
     ui.strong(tr("welcome.recent_documents"));
-    // As many as Options > General keeps (#4608); a lower number set
-    // there leaves out the oldest until the list is next written.
     let enhanced = app.settings.enhanced_welcome;
     let mut recent = recent_paths(&app.settings);
     if recent.is_empty() {
@@ -595,7 +598,12 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
     let tz = jiff::tz::TimeZone::system();
     let today = enhanced.then(|| jiff::Timestamp::now().to_zoned(tz.clone()).date());
     let language = today.map(|_| crate::i18n::language()).unwrap_or_default();
-    let look = RowLook { table, tz: &tz, today, language: &language };
+    let look = RowLook {
+        table,
+        tz: &tz,
+        today,
+        language: &language,
+    };
     if app.settings.recent_as_tiles && !recent.is_empty() {
         // Options > General: large thumbnails in a grid (D#5496).
         let mut tiles = |ui: &mut Ui| {
@@ -655,9 +663,7 @@ fn recent_documents(app: &mut App, ui: &mut Ui, phone: bool) {
             }
         }
     }
-    if !recent.is_empty()
-        && ui.small_button(tr("menu.file.clear_recent")).clicked()
-    {
+    if !recent.is_empty() && ui.small_button(tr("menu.file.clear_recent")).clicked() {
         clear_recent(app);
     }
 }
@@ -673,6 +679,7 @@ pub(crate) fn clear_recent(app: &mut App) {
     }
 }
 
+/// What a click on a recent document asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RecentAction {
     None,
@@ -722,6 +729,7 @@ const TABLE_COLUMNS: [(&str, f32); 4] = [
 /// How the recent rows are laid out this frame.
 struct RowLook<'a> {
     table: bool,
+    /// The time zone the last edits are shown in.
     tz: &'a jiff::tz::TimeZone,
     today: Option<jiff::civil::Date>,
     language: &'a str,
@@ -923,7 +931,8 @@ fn recent_actions(
     exists: bool,
 ) -> RecentAction {
     let mut action = RecentAction::None;
-    let pinned = app.settings.enhanced_welcome && app.settings.pinned_recents.iter().any(|p| p == path);
+    let pinned =
+        app.settings.enhanced_welcome && app.settings.pinned_recents.iter().any(|p| p == path);
     if app.settings.enhanced_welcome && (pinned || hovered) {
         let key = if pinned {
             "welcome.unpin"
@@ -937,7 +946,14 @@ fn recent_actions(
         );
         let button = ui
             .interact(pin, recent_row_id(path).with("pin"), egui::Sense::click())
-            .rich_tip(crate::ui::tips::pair(key, if pinned { "welcome.unpin_desc" } else { "welcome.pin_desc" }));
+            .rich_tip(crate::ui::tips::pair(
+                key,
+                if pinned {
+                    "welcome.unpin_desc"
+                } else {
+                    "welcome.pin_desc"
+                },
+            ));
         button.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, pinned, tr(key))
         });
@@ -1404,6 +1420,7 @@ mod tests {
         app.welcome_tab = WelcomeTab::GetStarted;
         let path = PathBuf::from("drawing.tdraw");
         app.settings.recent_files = vec![path.clone()];
+        app.settings.pinned_recents = vec![path.clone()];
         let ctx = crate::theme::ui_context();
         let mut layout = |enhanced, grid| {
             app.settings.enhanced_welcome = enhanced;
@@ -1415,6 +1432,8 @@ mod tests {
                 .expect("row")
                 .rect
                 .height();
+            let pin = ctx.read_response(recent_row_id(&path).with("pin"));
+            assert_eq!(pin.is_some(), enhanced);
             (top, height)
         };
         let (top, height) = layout(false, false);
