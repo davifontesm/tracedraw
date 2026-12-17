@@ -1,0 +1,83 @@
+name: Package Windows splash test installer
+on:
+  push:
+    branches: [codex/package-splash-windows]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the executable that passed the startup checks
+        uses: actions/download-artifact@v4
+        with:
+          name: tracedraw-windows-splash-x86_64
+          path: validated
+          github-token: ${{ github.token }}
+          run-id: 49988602630
+      - name: Build a per-user test installer
+        shell: pwsh
+        run: |
+          $spec = Join-Path $PWD 'splash-test.iss'
+          @'
+          [Setup]
+          AppId=TraceDraw.SplashTest.x64
+          AppName=TraceDraw Splash Test
+          AppVersion=0.61.0
+          AppPublisher=TraceDraw contributors
+          DefaultDirName={localappdata}\Programs\TraceDraw Splash Test
+          DefaultGroupName=TraceDraw Splash Test
+          UninstallDisplayIcon={app}\tracedraw.exe
+          OutputDir=dist
+          OutputBaseFilename=TraceDraw-0.61.0-splash-test-windows-x64-setup
+          SetupIconFile=assets\icon\tracedraw.ico
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          PrivilegesRequired=lowest
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+          [Files]
+          Source: "validated\tracedraw.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "packaging\windows\portable\tracedraw-settings\README.txt"; DestDir: "{app}\tracedraw-settings"
+          Source: "LICENSE-MIT"; DestDir: "{app}"
+          Source: "LICENSE-APACHE"; DestDir: "{app}"
+
+          [Icons]
+          Name: "{group}\TraceDraw Splash Test"; Filename: "{app}\tracedraw.exe"; WorkingDir: "{app}"
+
+          [Run]
+          Filename: "{app}\tracedraw.exe"; Description: "{cm:LaunchProgram,TraceDraw Splash Test}"; Flags: nowait postinstall skipifsilent
+          '@ | Set-Content -Path $spec -Encoding utf8BOM
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $compiler $spec
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup exited with $LASTEXITCODE" }
+      - name: Verify install, executable hash, and uninstall
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'TraceDraw Splash Test'
+          $setup = (Get-Item 'dist\*-setup.exe').FullName
+          $args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dest"""
+          $install = Start-Process $setup -ArgumentList $args -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Installation exited with $($install.ExitCode)" }
+          $installed = Join-Path $dest 'tracedraw.exe'
+          $expected = (Get-FileHash 'validated\tracedraw.exe').Hash
+          if ((Get-FileHash $installed).Hash -ne $expected) { throw 'The installed file differs from the tested executable.' }
+          if (!(Test-Path (Join-Path $dest 'tracedraw-settings\README.txt'))) { throw 'The isolated settings folder is missing.' }
+          Write-Output "Verified executable SHA-256: $expected"
+          $uninstaller = (Get-Item "$dest\unins*.exe").FullName
+          $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $installed)) { throw 'Uninstall did not remove the executable.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TraceDraw-0.61.0-splash-test-windows-x64-setup
+          path: dist/*-setup.exe
+          if-no-files-found: error
