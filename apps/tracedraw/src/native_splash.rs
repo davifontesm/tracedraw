@@ -504,7 +504,7 @@ mod imp {
         }
         let spawned = std::thread::Builder::new()
             .name("tracedraw-system-splash".into())
-            .spawn(|| {
+            .spawn(move || {
                 unsafe { run_window(alternate) };
                 WINDOW.store(0, Ordering::SeqCst);
                 *RUNNING.lock().unwrap_or_else(|p| p.into_inner()) = false;
