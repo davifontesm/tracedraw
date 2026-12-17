@@ -1,0 +1,29 @@
+name: Windows splash validation
+on:
+  push:
+    branches: [codex/test-windows-splash-handoff]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_BUILD_JOBS: 4
+jobs:
+  windows-splash:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-splash
+      - name: Test both startup splashes and the native layered window
+        run: cargo test --locked -p tracedraw --lib splash:: -- --nocapture
+      - name: Build the Windows executable
+        run: cargo build --locked -p tracedraw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-windows-splash-x86_64
+          path: target/debug/tracedraw.exe
+          if-no-files-found: error
