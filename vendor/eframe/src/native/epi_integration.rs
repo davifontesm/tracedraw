@@ -194,7 +194,7 @@ pub struct EpiIntegration {
     pub frame: epi::Frame,
     last_auto_save: Instant,
     pub beginning: Instant,
-    is_first_frame: bool,
+    show_after_first_frame: bool,
     pub egui_ctx: egui::Context,
 
     /// Input that we have received, but not yet given to egui,
@@ -270,7 +270,8 @@ impl EpiIntegration {
             beginning: Instant::now()
                 .checked_sub(web_time::Duration::from_secs_f64(egui_ctx.time()))
                 .unwrap_or_else(Instant::now),
-            is_first_frame: true,
+            // TraceDraw can keep the editor hidden while its native splash is up.
+            show_after_first_frame: native_options.viewport.visible.unwrap_or(true),
             egui_ctx,
         }
     }
@@ -432,7 +433,7 @@ impl EpiIntegration {
 
     pub fn post_rendering(&mut self, window: &winit::window::Window) {
         profiling::function_scope!();
-        if core::mem::take(&mut self.is_first_frame) {
+        if core::mem::take(&mut self.show_after_first_frame) {
             // We keep hidden until we've painted something. See https://github.com/emilk/egui/pull/2279
             window.set_visible(true);
         }

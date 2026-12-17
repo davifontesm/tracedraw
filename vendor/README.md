@@ -55,6 +55,9 @@ change marked `TraceDraw:` in a comment.
   screen (#787). TraceDraw's tests include and run it
   (`splash::eframe_window_start::tests`). Check whether egui 0.37 still
   needs it before dropping the copy.
+- `native/epi_integration.rs` honors an explicitly hidden root viewport
+  after the first frame. TraceDraw uses this on Windows to show the
+  editor only after the native cutout splash has closed.
 - `native/wgpu_integration.rs` and `native/glow_integration.rs`
   wait for the first Resumed when a window event arrives before app
   creation. Android can send focus or configuration events at that point,

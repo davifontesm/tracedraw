@@ -553,9 +553,9 @@ fn note_presented(mode: Mode) {
         return;
     }
     end_attempt();
-    // The splash drawn by the system goes: the window shows (#4321).
+    // The classic system splash goes when the renderer takes over (#4321).
     #[cfg(not(target_arch = "wasm32"))]
-    crate::native_splash::close();
+    crate::native_splash::renderer_ready();
     let mut s = crate::settings::Settings::load();
     let remember = remembered(mode, Mode::first(&s));
     if s.working_renderer != remember {
