@@ -701,6 +701,7 @@ pub fn run() -> eframe::Result<()> {
     // The splash drawn by the system, at once and without the graphics
     // card, while the renderer is set up (#4321): the other splash is
     // drawn by that renderer, so nothing showed while it was tried.
+    native_splash::configure(plain, alternate);
     let retrying = native_splash::retrying(failed.is_some());
     if native_splash::wanted(plain, settings.show_splash, retrying) {
         native_splash::show(if retrying {
@@ -1289,6 +1290,13 @@ impl eframe::App for Shell {
         self.pacer.pace();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(splash) = self.splash.as_mut() {
+            // A transparent first frame lets the renderer finish starting
+            // while the native splash is still the only visible splash.
+            if splash.alternate && native_splash::active() {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(16));
+                return;
+            }
             if splash.update(ui) == splash::Step::Wait {
                 return;
             }

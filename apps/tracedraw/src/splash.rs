@@ -287,10 +287,17 @@ pub fn progress(elapsed: Duration, fonts_ready: bool) -> f32 {
 }
 
 /// The recut artwork with its mark, wordmark and progress track.
+pub(crate) const CUTOUT_ART: &[u8] = include_bytes!("../../../assets/splash/cutout.png");
+pub(crate) const CUTOUT_TEXT: Color32 = Color32::from_rgb(0xB8, 0xC8, 0xE1);
+pub(crate) const CUTOUT_FILL_START: Color32 = Color32::from_rgb(0x5D, 0xF0, 0xD3);
+pub(crate) const CUTOUT_FILL_END: Color32 = Color32::from_rgb(0x92, 0x87, 0xFF);
+
+pub(crate) fn cutout_track() -> Rect {
+    Rect::from_min_max(Pos2::new(109.0, 314.0), Pos2::new(378.0, 317.0))
+}
+
 fn splash_texture(ctx: &egui::Context) -> Option<TextureHandle> {
-    let image = image::load_from_memory(include_bytes!("../../../assets/splash/cutout.png"))
-        .ok()?
-        .to_rgba8();
+    let image = image::load_from_memory(CUTOUT_ART).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(ctx.load_texture(
         "splash_art",
@@ -311,9 +318,9 @@ fn paint_cutout(
     let rect = Rect::from_center_size(viewport.center(), CUTOUT_SIZE * scale);
     let painter = ui.painter_at(rect);
     let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * scale;
-    let left = 109.0;
-    let right = 378.0;
-    let text_color = Color32::from_rgb(0xB8, 0xC8, 0xE1);
+    let track = cutout_track();
+    let left = track.left();
+    let right = track.right();
 
     if let Some(art) = artwork {
         painter.image(
@@ -340,7 +347,7 @@ fn paint_cutout(
             Align2::LEFT_BOTTOM,
             tr("dialog.about_tagline"),
             FontId::proportional(15.0 * scale),
-            text_color,
+            CUTOUT_TEXT,
         );
         let copyright = trf(
             "dialog.about_copyright",
@@ -361,7 +368,7 @@ fn paint_cutout(
             Align2::LEFT_BOTTOM,
             status,
             FontId::proportional(12.0 * scale),
-            text_color,
+            CUTOUT_TEXT,
         );
     }
     painter.text(
@@ -369,17 +376,20 @@ fn paint_cutout(
         Align2::RIGHT_BOTTOM,
         format!("v{}", env!("CARGO_PKG_VERSION")),
         FontId::proportional(12.0 * scale),
-        text_color,
+        CUTOUT_TEXT,
     );
 
     let fill = Rect::from_min_max(
-        at(left, 314.0),
-        at(egui::lerp(left..=right, progress.clamp(0.0, 1.0)), 317.0),
+        at(left, track.top()),
+        at(
+            egui::lerp(left..=right, progress.clamp(0.0, 1.0)),
+            track.bottom(),
+        ),
     );
     if fill.is_positive() {
         let mut mesh = egui::Mesh::default();
-        let from = Color32::from_rgb(0x5D, 0xF0, 0xD3);
-        let to = Color32::from_rgb(0x92, 0x87, 0xFF);
+        let from = CUTOUT_FILL_START;
+        let to = CUTOUT_FILL_END;
         mesh.colored_vertex(fill.left_top(), from);
         mesh.colored_vertex(fill.right_top(), to);
         mesh.colored_vertex(fill.right_bottom(), to);
@@ -957,9 +967,7 @@ mod tests {
     #[test]
     fn alternate_splash_uses_a_transparent_double_resolution_texture() {
         assert_eq!(size(false), egui::vec2(640.0, 380.0));
-        let image = image::load_from_memory(include_bytes!("../../../assets/splash/cutout.png"))
-            .unwrap()
-            .to_rgba8();
+        let image = image::load_from_memory(CUTOUT_ART).unwrap().to_rgba8();
         assert_eq!(
             size(true) * 2.0,
             egui::vec2(image.width() as f32, image.height() as f32)
