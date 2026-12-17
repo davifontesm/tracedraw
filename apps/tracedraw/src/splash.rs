@@ -1913,16 +1913,23 @@ mod tests {
         let mut splash = Splash::start(&ctx, None, false);
         splash.font_list_ready = || true;
         splash.wait_for_fonts = true;
-        let mut steps = Vec::new();
-        for _ in 0..3000 {
-            let mut out = ctx.run_ui(input(), |ui| steps.push(splash.update(ui)));
-            out.textures_delta.clear();
-            if steps.last() == Some(&Step::Start) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(1));
+        // Control when the interface fonts arrive without waiting for a
+        // machine-dependent system font scan.
+        let (ready, wait) = std::sync::mpsc::channel();
+        splash.fonts = FontLoad::from_thread(std::thread::spawn(move || {
+            let _ = wait.recv();
+            crate::theme::bundled_font_definitions()
+        }));
+        assert_eq!(run_frames(&ctx, &mut splash, 4), vec![Step::Wait; 4]);
+        assert!(splash.frames_with_fonts.is_none());
+
+        ready.send(()).expect("release the font worker");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !splash.fonts.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(steps.last(), Some(&Step::Start));
+        assert!(splash.fonts.is_finished(), "the test font worker finished");
+        assert_eq!(run_frames(&ctx, &mut splash, 4), [Step::Wait, Step::Start]);
         // The fonts were installed first and nothing is left to hand over.
         assert!(splash.frames_with_fonts.is_some());
         assert!(!splash.take_fonts().pending());
