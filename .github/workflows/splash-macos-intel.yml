@@ -1,0 +1,24 @@
+name: Startup splash on macOS Intel
+on:
+  push:
+    branches: [codex/test-splash-macos-intel]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_BUILD_JOBS: 4
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-intel-splash
+      - name: Confirm Intel architecture
+        run: test "$(uname -m)" = x86_64
+      - name: Test startup splash
+        run: 'cargo test --locked -p tracedraw --lib splash::'
