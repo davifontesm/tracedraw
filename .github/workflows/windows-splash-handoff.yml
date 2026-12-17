@@ -22,6 +22,67 @@ jobs:
         run: 'cargo test --locked -p tracedraw --lib splash:: -- --nocapture'
       - name: Build the Windows executable
         run: cargo build --locked -p tracedraw
+      - name: Check that only the layered splash is visible before the editor
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          using System.Collections.Generic;
+          public static class StartupWindows {
+              private delegate bool Visitor(IntPtr hwnd, IntPtr state);
+              [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visit, IntPtr state);
+              [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+              [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int capacity);
+              [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+              public static string[] Visible(uint processId) {
+                  var windows = new List<string>();
+                  EnumWindows((hwnd, state) => {
+                      GetWindowThreadProcessId(hwnd, out uint pid);
+                      if (pid == processId && IsWindowVisible(hwnd)) {
+                          var name = new StringBuilder(256);
+                          GetClassName(hwnd, name, name.Capacity);
+                          var cls = name.ToString();
+                          if (cls == "TraceDrawSystemSplash" && (GetWindowLong(hwnd, -20) & 0x80000) == 0)
+                              cls = "OpaqueSplash";
+                          windows.Add(cls);
+                      }
+                      return true;
+                  }, IntPtr.Zero);
+                  return windows.ToArray();
+              }
+          }
+          '@
+          $profileDir = Join-Path $env:RUNNER_TEMP 'tracedraw-splash-smoke'
+          New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+          $env:TRACEDRAW_CONFIG_DIR = $profileDir
+          '{"language":"pt-BR","show_splash":true,"alternate_splash":true,"splash_seconds":3}' |
+            Set-Content -Encoding ASCII (Join-Path $profileDir 'settings.json')
+          $app = Start-Process -PassThru -FilePath 'target/debug/tracedraw.exe' -ArgumentList '--renderer=software' -RedirectStandardError (Join-Path $profileDir 'startup.log')
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(75)
+            $seenSplash = $false
+            $seenEditor = $false
+            while ([DateTime]::UtcNow -lt $deadline -and !$app.HasExited) {
+              $visible = [StartupWindows]::Visible($app.Id)
+              if ($visible -contains 'OpaqueSplash') { throw 'The native splash window is opaque.' }
+              if ($visible -contains 'TraceDrawSystemSplash') {
+                if ($visible -contains 'Window Class') { throw 'The editor is visible behind the splash.' }
+                $seenSplash = $true
+              } elseif ($visible -contains 'Window Class') {
+                if (!$seenSplash) { throw 'The editor appeared before the native splash.' }
+                $seenEditor = $true
+                break
+              }
+              Start-Sleep -Milliseconds 40
+            }
+            if (!$seenEditor) { throw 'The startup did not reach the editor.' }
+          } finally {
+            Get-Content (Join-Path $profileDir 'startup.log') -Tail 35
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: tracedraw-windows-splash-x86_64
@@ -48,14 +109,14 @@ jobs:
           sed '/mkdir -p "\$WORK\/\$name"/a\    echo '\''{"alternate_splash":true}'\'' > "$WORK/$name/settings.json"' scripts/visual/window_check.sh > "$RUNNER_TEMP/cutout.sh"
           bash "$RUNNER_TEMP/cutout.sh" target/debug/tracedraw
   macos-splash:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
         with:
-          key: macos-splash
+          key: macos-intel-splash
       - run: 'cargo test --locked -p tracedraw --lib splash::'
   web:
     runs-on: ubuntu-latest
