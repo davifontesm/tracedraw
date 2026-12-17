@@ -834,10 +834,18 @@ mod imp {
             // The copyright at the left end of the footer, as the splash
             // drawn by the renderer has it (#6137).
             text(small_font, l.pad, l.foot_y, &p.copyright, brand::FOOTNOTE);
-            SetTextAlign(mem, TA_RIGHT);
+            // The version at the right end of the footer.
+            let vw = {
+                let old = SelectObject(mem, small_font);
+                let wt: Vec<u16> = p.version.encode_utf16().collect();
+                let mut size = SIZE { cx: 0, cy: 0 };
+                GetTextExtentPoint32W(mem, wt.as_ptr(), wt.len() as i32, &mut size);
+                SelectObject(mem, old);
+                size.cx as f32
+            };
             text(
                 small_font,
-                w as f32 - l.pad,
+                w as f32 - l.pad - vw,
                 l.foot_y,
                 &p.version,
                 brand::FOOTNOTE,
