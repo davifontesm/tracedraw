@@ -19,7 +19,7 @@ jobs:
         with:
           key: windows-splash
       - name: Test both startup splashes and the native layered window
-        run: cargo test --locked -p tracedraw --lib splash:: -- --nocapture
+        run: 'cargo test --locked -p tracedraw --lib splash:: -- --nocapture'
       - name: Build the Windows executable
         run: cargo build --locked -p tracedraw
       - uses: actions/upload-artifact@v4
@@ -40,7 +40,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev xvfb openbox x11-utils libgl1-mesa-dri
-      - run: cargo test --locked -p tracedraw --lib splash::
+      - run: 'cargo test --locked -p tracedraw --lib splash::'
       - run: cargo build --locked -p tracedraw
       - name: Check the editor window after both splash styles
         run: |
@@ -56,7 +56,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: macos-splash
-      - run: cargo test --locked -p tracedraw --lib splash::
+      - run: 'cargo test --locked -p tracedraw --lib splash::'
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
