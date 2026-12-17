@@ -1,4 +1,4 @@
-name: Package Windows splash test installer
+name: Package Windows splash test installer (release)
 on:
   push:
     branches: [codex/package-splash-windows]
@@ -8,16 +8,39 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - name: Get the executable that passed the startup checks
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-splash-release
+      - name: Build the Windows release executable
+        run: cargo build --locked --release -p tracedraw
+      - name: Check that the executable uses the Windows GUI subsystem
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          from struct import unpack_from
+
+          executable = Path("target/release/tracedraw.exe").read_bytes()
+          pe_header, = unpack_from("<I", executable, 0x3c)
+          assert executable[pe_header:pe_header + 4] == b"PE\0\0"
+          machine, = unpack_from("<H", executable, pe_header + 4)
+          subsystem, = unpack_from("<H", executable, pe_header + 24 + 68)
+          assert machine == 0x8664, f"Expected AMD64, got {machine:#x}"
+          assert subsystem == 2, f"Expected Windows GUI (2), got {subsystem}"
+          print("Windows x64 GUI executable (no console window)")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "The executable subsystem check failed." }
+      - name: Get the previous test installer to verify upgrades
         uses: actions/download-artifact@v4
         with:
-          name: tracedraw-windows-splash-x86_64
-          path: validated
+          name: TraceDraw-0.61.0-splash-test-windows-x64-setup
+          path: previous
           github-token: ${{ github.token }}
-          run-id: 49988602630
+          run-id: 50123433244
       - name: Build a per-user test installer
         shell: pwsh
         run: |
@@ -32,7 +55,7 @@ jobs:
           DefaultGroupName=TraceDraw Splash Test
           UninstallDisplayIcon={app}\tracedraw.exe
           OutputDir=dist
-          OutputBaseFilename=TraceDraw-0.61.0-splash-test-windows-x64-setup
+          OutputBaseFilename=TraceDraw-0.61.0-splash-test-windows-x64-release-setup
           SetupIconFile=assets\icon\tracedraw.ico
           ArchitecturesAllowed=x64compatible
           ArchitecturesInstallIn64BitMode=x64compatible
@@ -46,7 +69,7 @@ jobs:
           Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
           [Files]
-          Source: "validated\tracedraw.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "target\release\tracedraw.exe"; DestDir: "{app}"; Flags: ignoreversion
           Source: "packaging\windows\portable\tracedraw-settings\README.txt"; DestDir: "{app}\tracedraw-settings"
           Source: "LICENSE-MIT"; DestDir: "{app}"
           Source: "LICENSE-APACHE"; DestDir: "{app}"
@@ -60,24 +83,95 @@ jobs:
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           & $compiler $spec
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup exited with $LASTEXITCODE" }
-      - name: Verify install, executable hash, and uninstall
+      - name: Verify upgrade and preserve the isolated settings
         shell: pwsh
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'TraceDraw Splash Test'
+          $installOptions = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dest"""
+          $previousSetup = (Get-Item 'previous\*-setup.exe').FullName
+          $previousInstall = Start-Process $previousSetup -ArgumentList $installOptions -PassThru -Wait
+          if ($previousInstall.ExitCode -ne 0) { throw "The previous setup exited with $($previousInstall.ExitCode)" }
+          $settings = Join-Path $dest 'tracedraw-settings\settings.json'
+          '{"language":"pt-BR","show_splash":true,"alternate_splash":true,"splash_seconds":3}' |
+            Set-Content -Encoding ASCII $settings
+          $settingsHash = (Get-FileHash $settings).Hash
           $setup = (Get-Item 'dist\*-setup.exe').FullName
-          $args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dest"""
-          $install = Start-Process $setup -ArgumentList $args -PassThru -Wait
+          $install = Start-Process $setup -ArgumentList $installOptions -PassThru -Wait
           if ($install.ExitCode -ne 0) { throw "Installation exited with $($install.ExitCode)" }
           $installed = Join-Path $dest 'tracedraw.exe'
-          $expected = (Get-FileHash 'validated\tracedraw.exe').Hash
-          if ((Get-FileHash $installed).Hash -ne $expected) { throw 'The installed file differs from the tested executable.' }
+          $expected = (Get-FileHash 'target\release\tracedraw.exe').Hash
+          if ((Get-FileHash $installed).Hash -ne $expected) { throw 'The installed file differs from the release executable.' }
           if (!(Test-Path (Join-Path $dest 'tracedraw-settings\README.txt'))) { throw 'The isolated settings folder is missing.' }
+          if ((Get-FileHash $settings).Hash -ne $settingsHash) { throw 'The upgrade changed the existing settings.' }
           Write-Output "Verified executable SHA-256: $expected"
+      - name: Verify the installed release startup
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          using System.Collections.Generic;
+          public static class StartupWindows {
+              private delegate bool Visitor(IntPtr hwnd, IntPtr state);
+              [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visit, IntPtr state);
+              [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+              [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int capacity);
+              [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+              public static string[] Visible(uint processId) {
+                  var windows = new List<string>();
+                  EnumWindows((hwnd, state) => {
+                      GetWindowThreadProcessId(hwnd, out uint pid);
+                      if (pid == processId && IsWindowVisible(hwnd)) {
+                          var name = new StringBuilder(256);
+                          GetClassName(hwnd, name, name.Capacity);
+                          var cls = name.ToString();
+                          if (cls == "TraceDrawSystemSplash" && (GetWindowLong(hwnd, -20) & 0x80000) == 0)
+                              cls = "OpaqueSplash";
+                          windows.Add(cls);
+                      }
+                      return true;
+                  }, IntPtr.Zero);
+                  return windows.ToArray();
+              }
+          }
+          '@
+          $dest = Join-Path $env:RUNNER_TEMP 'TraceDraw Splash Test'
+          $log = Join-Path $env:RUNNER_TEMP 'tracedraw-release-startup.log'
+          $app = Start-Process -PassThru -FilePath (Join-Path $dest 'tracedraw.exe') -ArgumentList '--renderer=software' -RedirectStandardError $log
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(75)
+            $seenSplash = $false
+            $seenEditor = $false
+            while ([DateTime]::UtcNow -lt $deadline -and !$app.HasExited) {
+              $visible = [StartupWindows]::Visible($app.Id)
+              if ($visible -contains 'OpaqueSplash') { throw 'The native splash window is opaque.' }
+              if ($visible -contains 'TraceDrawSystemSplash') {
+                if ($visible -contains 'Window Class') { throw 'The editor is visible behind the splash.' }
+                $seenSplash = $true
+              } elseif ($visible -contains 'Window Class') {
+                if (!$seenSplash) { throw 'The editor appeared before the native splash.' }
+                $seenEditor = $true
+                break
+              }
+              Start-Sleep -Milliseconds 40
+            }
+            if (!$seenEditor) { throw 'The startup did not reach the editor.' }
+            Write-Output 'The installed editor appeared after the layered splash closed.'
+          } finally {
+            Get-Content $log -Tail 35
+            if (!$app.HasExited) { Stop-Process -Id $app.Id; $app.WaitForExit() }
+          }
+      - name: Verify uninstall
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'TraceDraw Splash Test'
           $uninstaller = (Get-Item "$dest\unins*.exe").FullName
           $uninstall = Start-Process $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path $installed)) { throw 'Uninstall did not remove the executable.' }
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $dest 'tracedraw.exe'))) { throw 'Uninstall did not remove the executable.' }
       - uses: actions/upload-artifact@v4
         with:
-          name: TraceDraw-0.61.0-splash-test-windows-x64-setup
+          name: TraceDraw-0.61.0-splash-test-windows-x64-release-setup
           path: dist/*-setup.exe
           if-no-files-found: error
