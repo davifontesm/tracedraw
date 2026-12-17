@@ -665,8 +665,11 @@ pub fn run() -> eframe::Result<()> {
     }
     let splash = settings.show_splash && !plain;
     let alternate = settings.alternate_splash;
+    let native_cutout = splash && splash::uses_native_cutout(alternate);
     let splash_seconds = f64::from(settings.splash_seconds);
-    let viewport = if splash {
+    let viewport = if native_cutout {
+        splash::main_window_builder(&settings, plain).with_visible(false)
+    } else if splash {
         // The splash has no frame, so it cannot be dragged larger; it is
         // still created resizable: some window managers (Xfwm4) keep a
         // window made not resizable at its size for good, and the main
@@ -701,7 +704,7 @@ pub fn run() -> eframe::Result<()> {
     // The splash drawn by the system, at once and without the graphics
     // card, while the renderer is set up (#4321): the other splash is
     // drawn by that renderer, so nothing showed while it was tried.
-    native_splash::configure(plain, alternate);
+    native_splash::configure(plain, alternate, native_cutout);
     let retrying = native_splash::retrying(failed.is_some());
     if native_splash::wanted(plain, settings.show_splash, retrying) {
         native_splash::show(if retrying {
@@ -728,7 +731,7 @@ pub fn run() -> eframe::Result<()> {
     let (renderer, wgpu_options) = gpu::options(mode, &settings.gpu_adapter);
     let options = eframe::NativeOptions {
         viewport,
-        centered: splash,
+        centered: splash && !native_cutout,
         renderer,
         wgpu_options,
         // Characters keyboard programs send that the windowing layer
@@ -1210,7 +1213,7 @@ impl Shell {
 impl eframe::App for Shell {
     #[cfg(not(target_arch = "wasm32"))]
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        if self.splash.as_ref().is_some_and(|s| s.alternate) {
+        if !cfg!(windows) && self.splash.as_ref().is_some_and(|s| s.alternate) {
             return [0.0; 4];
         }
         // Match the default in vendor/eframe/src/epi.rs.
@@ -1267,6 +1270,14 @@ impl eframe::App for Shell {
         // Files a later start handed over bring the window up, minimized
         // too: a minimized window runs this and no ui (#2129).
         #[cfg(not(target_arch = "wasm32"))]
+        if self
+            .splash
+            .as_ref()
+            .is_some_and(|s| splash::uses_native_cutout(s.alternate))
+        {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(inbox) = &mut self.handed_over {
             if instance::bring_up_for_handed_over(ctx, inbox) {
                 ctx.request_repaint();
@@ -1290,18 +1301,13 @@ impl eframe::App for Shell {
         self.pacer.pace();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(splash) = self.splash.as_mut() {
-            // A transparent first frame lets the renderer finish starting
-            // while the native splash is still the only visible splash.
-            if splash.alternate && native_splash::active() {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(16));
-                return;
-            }
             if splash.update(ui) == splash::Step::Wait {
                 return;
             }
-            let reset = splash.reset_requested;
-            if splash.alternate {
+            let native_cutout = splash::uses_native_cutout(splash.alternate);
+            let reset =
+                splash.reset_requested || (native_cutout && native_splash::reset_requested());
+            if splash.alternate && !native_cutout {
                 ui.ctx()
                     .send_viewport_cmd(egui::ViewportCommand::Transparent(false));
             }
@@ -1319,7 +1325,13 @@ impl eframe::App for Shell {
             // last splash frame stayed in its corner meanwhile (#1673).
             let fill = ui.ctx().global_style().visuals.panel_fill;
             ui.painter().rect_filled(ui.max_rect(), 0.0, fill);
-            self.window_grow = Some(splash::open_main_window(ui.ctx(), &app.settings));
+            if native_cutout {
+                native_splash::finish_cutout();
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            } else {
+                self.window_grow = Some(splash::open_main_window(ui.ctx(), &app.settings));
+            }
             // F8 held while TraceDraw started: ask before resetting.
             if reset {
                 app.dialog = ui::dialogs::Dialog::ConfirmResetSettings;

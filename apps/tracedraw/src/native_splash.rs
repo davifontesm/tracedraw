@@ -16,9 +16,9 @@
 //! screen (`gpu::note_presented`), where the splash drawn by the
 //! renderer takes its place, and a start that hands over to the next
 //! renderer keeps it up until that start shows its own, so there is no
-//! blank gap with the classic splash. The cutout is drawn with per-pixel
-//! alpha, and is closed before its replacement is shown. Other systems
-//! keep the splash drawn by the renderer only.
+//! blank gap with the classic splash. The cutout uses this same window
+//! through font loading, with per-pixel alpha independent of the renderer.
+//! Other systems keep the splash drawn by the renderer only.
 //!
 //! `--no-splash` and `TRACEDRAW_NO_SPLASH=1` leave it out with the other
 //! splash; with the splash turned off in Options it still shows when the
@@ -86,13 +86,18 @@ static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0)
 struct Options {
     plain: bool,
     alternate: bool,
+    keep_cutout: bool,
 }
 
 static OPTIONS: OnceLock<Options> = OnceLock::new();
 
 /// Keep the selected appearance and command-line override on renderer retries.
-pub fn configure(plain: bool, alternate: bool) {
-    let _ = OPTIONS.set(Options { plain, alternate });
+pub fn configure(plain: bool, alternate: bool, keep_cutout: bool) {
+    let _ = OPTIONS.set(Options {
+        plain,
+        alternate,
+        keep_cutout,
+    });
 }
 
 /// Show the splash saying `status` (Windows only; elsewhere nothing).
@@ -103,21 +108,43 @@ pub fn show(status: Status) {
     }
     STATUS.store(status.code(), std::sync::atomic::Ordering::SeqCst);
     #[cfg(windows)]
-    imp::show(options.alternate);
+    {
+        imp::clear_progress();
+        imp::show(options.alternate);
+    }
 }
 
-/// Whether the native splash can still cover the renderer's first frame.
-pub fn active() -> bool {
+pub fn renderer_ready() {
+    if !OPTIONS.get().is_some_and(|options| options.keep_cutout) {
+        close();
+    }
+}
+
+/// Update the existing cutout once the renderer starts loading the editor.
+pub fn set_loading_progress(status: String, progress: f32) {
     #[cfg(windows)]
-    return imp::active();
+    imp::set_loading_progress(status, progress);
+    #[cfg(not(windows))]
+    let _ = (status, progress);
+}
+
+pub fn reset_requested() -> bool {
+    #[cfg(windows)]
+    return imp::reset_requested();
     #[cfg(not(windows))]
     false
 }
 
-/// Close the splash: the first frame reached the screen.
-pub fn close() {
+fn close() {
     #[cfg(windows)]
     imp::close();
+}
+
+/// Close the cutout before the editor or next process becomes visible.
+pub fn finish_cutout() {
+    close();
+    #[cfg(windows)]
+    imp::wait_until_closed();
 }
 
 /// Let the next renderer's process take over the splash. The cutout has
@@ -127,8 +154,7 @@ pub fn prepare_retry() {
     {
         let options = OPTIONS.get_or_init(Options::default);
         if options.alternate {
-            close();
-            imp::wait_until_closed();
+            finish_cutout();
         } else {
             show(Status::TryingAnother);
         }
@@ -186,7 +212,7 @@ fn cutout_bitmap(w: u32, h: u32) -> Option<Vec<u32>> {
 }
 
 #[cfg(any(windows, test))]
-fn cutout_bar(pixels: &mut [u32], w: usize, h: usize, phase: f32) {
+fn cutout_bar(pixels: &mut [u32], w: usize, h: usize, phase: f32, progress: Option<f32>) {
     use crate::splash::{self, CUTOUT_FILL_END, CUTOUT_FILL_START};
     let scale = (w as f32 / splash::size(true).x).min(h as f32 / splash::size(true).y);
     let track = splash::cutout_track();
@@ -194,8 +220,12 @@ fn cutout_bar(pixels: &mut [u32], w: usize, h: usize, phase: f32) {
     let top = (track.top() * scale).round() as usize;
     let bottom = (track.bottom() * scale).round() as usize;
     let width = (track.width() * scale).round() as usize;
-    let fill = (width as f32 * 0.27).round() as usize;
-    let start = left + ((width - fill) as f32 * (1.0 - (2.0 * phase.fract() - 1.0).abs())) as usize;
+    let fill = (width as f32 * progress.unwrap_or(0.27).clamp(0.0, 1.0)).round() as usize;
+    let start = if progress.is_some() {
+        left
+    } else {
+        left + ((width - fill) as f32 * (1.0 - (2.0 * phase.fract() - 1.0).abs())) as usize
+    };
     for row in pixels.chunks_exact_mut(w).take(bottom).skip(top) {
         for (x, pixel) in row.iter_mut().skip(start).take(fill).enumerate() {
             let color = mix(CUTOUT_FILL_START, CUTOUT_FILL_END, x as f32 / fill as f32);
@@ -432,12 +462,13 @@ mod imp {
         TA_BOTTOM, TA_RIGHT, TRANSPARENT,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F8;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
         GetSystemMetrics, LoadCursorW, LoadIconW, PostMessageW, PostQuitMessage, RegisterClassW,
         SetTimer, TranslateMessage, UpdateLayeredWindow, IDC_APPSTARTING, MSG, SM_CXSCREEN,
-        SM_CYSCREEN, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WM_TIMER, WNDCLASSW,
-        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+        SM_CYSCREEN, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT,
+        WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
 
     /// The splash window, 0 when none is up.
@@ -448,6 +479,7 @@ mod imp {
     static FINISHED: Condvar = Condvar::new();
     /// Closed before its window was made: the thread makes none.
     static CLOSED: AtomicBool = AtomicBool::new(false);
+    static RESET_REQUESTED: AtomicBool = AtomicBool::new(false);
     #[cfg(test)]
     static CUTOUT_PAINTED: AtomicBool = AtomicBool::new(false);
 
@@ -459,6 +491,7 @@ mod imp {
         tagline: String,
         copyright: String,
         version: String,
+        loading: Option<(String, f32)>,
     }
 
     static PAINT: Mutex<Option<Paint>> = Mutex::new(None);
@@ -499,6 +532,7 @@ mod imp {
                         &[("name", env!("CARGO_PKG_AUTHORS"))],
                     ),
                     version: format!("v{}", env!("CARGO_PKG_VERSION")),
+                    loading: None,
                 });
             }
         }
@@ -516,8 +550,25 @@ mod imp {
         }
     }
 
-    pub fn active() -> bool {
+    #[cfg(test)]
+    fn active() -> bool {
         *RUNNING.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn clear_progress() {
+        if let Some(p) = PAINT.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+            p.loading = None;
+        }
+    }
+
+    pub fn set_loading_progress(status: String, progress: f32) {
+        if let Some(p) = PAINT.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+            p.loading = Some((status, progress));
+        }
+    }
+
+    pub fn reset_requested() -> bool {
+        RESET_REQUESTED.load(Ordering::SeqCst)
     }
 
     pub fn wait_until_closed() {
@@ -623,6 +674,10 @@ mod imp {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_KEYDOWN if wparam == usize::from(VK_F8) => {
+                RESET_REQUESTED.store(true, Ordering::SeqCst);
+                0
+            }
             WM_ERASEBKGND => 1,
             WM_TIMER => {
                 InvalidateRect(hwnd, std::ptr::null(), 0);
@@ -769,7 +824,9 @@ mod imp {
                 (326.0 * s).round() as i32,
                 bottom,
             );
-            text(status_font, left, 307.0 * s, &status, CUTOUT_TEXT);
+            let loading = p.loading.as_ref();
+            let text_status = loading.map_or(status.as_str(), |(text, _)| text.as_str());
+            text(status_font, left, 307.0 * s, text_status, CUTOUT_TEXT);
             for f in [tag_font, status_font, small_font] {
                 DeleteObject(f);
             }
@@ -780,7 +837,13 @@ mod imp {
             for (pixel, base) in pixels[rows.clone()].iter_mut().zip(&art[rows]) {
                 *pixel = (*pixel & 0x00ffffff) | (base & 0xff000000);
             }
-            cutout_bar(pixels, w as usize, h as usize, phase);
+            cutout_bar(
+                pixels,
+                w as usize,
+                h as usize,
+                phase,
+                loading.map(|(_, value)| *value),
+            );
             let blend = BLENDFUNCTION {
                 BlendOp: AC_SRC_OVER as u8,
                 BlendFlags: 0,
@@ -872,6 +935,9 @@ mod imp {
         }
         let painted = CUTOUT_PAINTED.load(Ordering::SeqCst);
         let was_active = active();
+        let setup_window = WINDOW.load(Ordering::SeqCst);
+        set_loading_progress("Loading fonts...".into(), 0.5);
+        assert_eq!(WINDOW.load(Ordering::SeqCst), setup_window);
         close();
         wait_until_closed();
         assert!(
@@ -904,9 +970,14 @@ mod tests {
 
             let mut first = original.clone();
             let mut later = original.clone();
-            cutout_bar(&mut first, w as usize, h as usize, 0.0);
-            cutout_bar(&mut later, w as usize, h as usize, 0.5);
+            let mut loaded = original.clone();
+            cutout_bar(&mut first, w as usize, h as usize, 0.0, None);
+            cutout_bar(&mut later, w as usize, h as usize, 0.5, None);
+            cutout_bar(&mut loaded, w as usize, h as usize, 0.5, Some(1.0));
             assert!(first != later);
+            let changed =
+                |pixels: &[u32]| original.iter().zip(pixels).filter(|(a, b)| a != b).count();
+            assert!(changed(&loaded) > changed(&later));
             for (i, (&before, &after)) in original.iter().zip(&later).enumerate() {
                 if before != after {
                     let y = (i / w as usize) as f32 * 431.0 / h as f32;

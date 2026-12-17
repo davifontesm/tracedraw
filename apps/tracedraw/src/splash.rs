@@ -38,6 +38,10 @@ pub fn size(alternate: bool) -> Vec2 {
     }
 }
 
+pub fn uses_native_cutout(alternate: bool) -> bool {
+    cfg!(windows) && alternate
+}
+
 /// The main window's size when none was kept, and its minimum.
 pub const DEFAULT_SIZE: Vec2 = Vec2::new(1600.0, 950.0);
 /// Small enough for a 1280 x 720 screen with a taskbar, at any interface
@@ -161,7 +165,9 @@ impl Splash {
             frames: 0,
             first_time: None,
             alternate,
-            texture: if alternate {
+            texture: if uses_native_cutout(alternate) {
+                None
+            } else if alternate {
                 splash_texture(ctx)
             } else {
                 brand::icon(ctx)
@@ -188,12 +194,15 @@ impl Splash {
             self.reset_requested = true;
         }
         self.frames = self.frames.saturating_add(1);
-        if self.frames == 1 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
-        let focused = ctx.input(|i| i.viewport().focused);
-        if let Some(cmd) = splash_level(&mut self.had_focus, &mut self.let_go, focused) {
-            ctx.send_viewport_cmd(cmd);
+        let native = uses_native_cutout(self.alternate);
+        if !native {
+            if self.frames == 1 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            let focused = ctx.input(|i| i.viewport().focused);
+            if let Some(cmd) = splash_level(&mut self.had_focus, &mut self.let_go, focused) {
+                ctx.send_viewport_cmd(cmd);
+            }
         }
         let now = ctx.input(|i| i.time);
         let shown_for = now - *self.first_time.get_or_insert(now);
@@ -211,14 +220,19 @@ impl Splash {
             (self.font_list_ready)() && (self.frames_with_fonts.is_some() || !self.wait_for_fonts);
         let texts = !self.wait_for_fonts || self.frames_with_fonts.is_some_and(|n| n >= 1);
         let status = status_text(fonts_ready, self.file_name.as_deref());
-        let draw = if self.alternate { paint_cutout } else { paint };
-        draw(
-            ui,
-            progress(elapsed, fonts_ready),
-            texts.then_some(status.as_str()),
-            texts,
-            self.texture.as_ref(),
-        );
+        let progress = progress(elapsed, fonts_ready);
+        if native {
+            crate::native_splash::set_loading_progress(status, progress);
+        } else {
+            let draw = if self.alternate { paint_cutout } else { paint };
+            draw(
+                ui,
+                progress,
+                texts.then_some(status.as_str()),
+                texts,
+                self.texture.as_ref(),
+            );
+        }
         if fonts_ready {
             // The editor is built in the next frame, with this one on the
             // screen meanwhile; it is a splash frame only once the window
@@ -976,13 +990,13 @@ mod tests {
         assert_eq!(image.get_pixel(400, 450)[3], 255);
         let ctx = egui::Context::default();
         let mut splash = Splash::start(&ctx, None, true);
-        assert!(splash.texture.is_some());
+        assert_eq!(splash.texture.is_some(), !cfg!(windows));
         let mut out = ctx.run_ui(input(), |ui| {
             splash.update(ui);
         });
         // This headless frame has no renderer to consume the texture updates.
         out.textures_delta.clear();
-        assert!(!out.shapes.is_empty());
+        assert_eq!(out.shapes.is_empty(), cfg!(windows));
     }
 
     /// The window carries TraceDraw's own icon, so the Windows taskbar of
