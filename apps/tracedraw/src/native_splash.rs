@@ -16,7 +16,9 @@
 //! screen (`gpu::note_presented`), where the splash drawn by the
 //! renderer takes its place, and a start that hands over to the next
 //! renderer keeps it up until that start shows its own, so there is no
-//! blank gap. Other systems keep the splash drawn by the renderer only.
+//! blank gap with the classic splash. The cutout is drawn with per-pixel
+//! alpha, and is closed before its replacement is shown. Other systems
+//! keep the splash drawn by the renderer only.
 //!
 //! `--no-splash` and `TRACEDRAW_NO_SPLASH=1` leave it out with the other
 //! splash; with the splash turned off in Options it still shows when the
@@ -25,6 +27,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use egui::Color32;
+use std::sync::OnceLock;
 
 /// The environment variable a start that replaces a failed renderer is
 /// given, so that its splash says it is trying another way.
@@ -79,16 +82,36 @@ pub fn wanted(plain: bool, splash_on: bool, retrying: bool) -> bool {
 
 static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// Show the splash saying `status` (Windows only; elsewhere nothing).
-pub fn show(status: Status) {
-    STATUS.store(status.code(), std::sync::atomic::Ordering::SeqCst);
-    #[cfg(windows)]
-    imp::show();
+#[derive(Default)]
+struct Options {
+    plain: bool,
+    alternate: bool,
 }
 
-/// Change what the splash says, showing it again if it was closed.
-pub fn set_status(status: Status) {
-    show(status);
+static OPTIONS: OnceLock<Options> = OnceLock::new();
+
+/// Keep the selected appearance and command-line override on renderer retries.
+pub fn configure(plain: bool, alternate: bool) {
+    let _ = OPTIONS.set(Options { plain, alternate });
+}
+
+/// Show the splash saying `status` (Windows only; elsewhere nothing).
+pub fn show(status: Status) {
+    let options = OPTIONS.get_or_init(Options::default);
+    if options.plain {
+        return;
+    }
+    STATUS.store(status.code(), std::sync::atomic::Ordering::SeqCst);
+    #[cfg(windows)]
+    imp::show(options.alternate);
+}
+
+/// Whether the native splash can still cover the renderer's first frame.
+pub fn active() -> bool {
+    #[cfg(windows)]
+    return imp::active();
+    #[cfg(not(windows))]
+    false
 }
 
 /// Close the splash: the first frame reached the screen.
@@ -97,12 +120,25 @@ pub fn close() {
     imp::close();
 }
 
-/// A new start with the next renderer takes over: the splash says so and
-/// stays up a moment longer, until that start shows its own.
-pub fn hand_over() {
-    set_status(Status::TryingAnother);
+/// Let the next renderer's process take over the splash. The cutout has
+/// to leave before another one appears because it is transparent.
+pub fn prepare_retry() {
     #[cfg(windows)]
     {
+        let options = OPTIONS.get_or_init(Options::default);
+        if options.alternate {
+            close();
+            imp::wait_until_closed();
+        } else {
+            show(Status::TryingAnother);
+        }
+    }
+}
+
+pub fn hand_over() {
+    prepare_retry();
+    #[cfg(windows)]
+    if OPTIONS.get().is_some_and(|o| !o.plain && !o.alternate) {
         let _ = std::thread::Builder::new()
             .name("tracedraw-splash-handover".into())
             .spawn(|| {
@@ -124,6 +160,48 @@ pub fn size_points() -> (f32, f32) {
 /// A pixel `0x00RRGGBB`, as a 32-bit bottom-up or top-down DIB holds it.
 fn rgb(c: Color32) -> u32 {
     (u32::from(c.r()) << 16) | (u32::from(c.g()) << 8) | u32::from(c.b())
+}
+
+/// Win32 layered windows take a premultiplied BGRA bitmap.
+#[cfg(any(windows, test))]
+fn cutout_bitmap(w: u32, h: u32) -> Option<Vec<u32>> {
+    let mut art = image::load_from_memory(crate::splash::CUTOUT_ART)
+        .ok()?
+        .into_rgba8();
+    for p in art.pixels_mut() {
+        let alpha = u32::from(p[3]);
+        for channel in &mut p.0[..3] {
+            *channel = ((u32::from(*channel) * alpha + 127) / 255) as u8;
+        }
+    }
+    // Interpolate premultiplied channels so the transparent edges retain
+    // their colour when scaled for the display.
+    let scaled = image::imageops::resize(&art, w, h, image::imageops::FilterType::Triangle);
+    Some(
+        scaled
+            .pixels()
+            .map(|p| u32::from_be_bytes([p[3], p[0], p[1], p[2]]))
+            .collect(),
+    )
+}
+
+#[cfg(any(windows, test))]
+fn cutout_bar(pixels: &mut [u32], w: usize, h: usize, phase: f32) {
+    use crate::splash::{self, CUTOUT_FILL_END, CUTOUT_FILL_START};
+    let scale = (w as f32 / splash::size(true).x).min(h as f32 / splash::size(true).y);
+    let track = splash::cutout_track();
+    let left = (track.left() * scale).round() as usize;
+    let top = (track.top() * scale).round() as usize;
+    let bottom = (track.bottom() * scale).round() as usize;
+    let width = (track.width() * scale).round() as usize;
+    let fill = (width as f32 * 0.27).round() as usize;
+    let start = left + ((width - fill) as f32 * (1.0 - (2.0 * phase.fract() - 1.0).abs())) as usize;
+    for row in pixels.chunks_exact_mut(w).take(bottom).skip(top) {
+        for (x, pixel) in row.iter_mut().skip(start).take(fill).enumerate() {
+            let color = mix(CUTOUT_FILL_START, CUTOUT_FILL_END, x as f32 / fill as f32);
+            *pixel = 0xff000000 | rgb(color);
+        }
+    }
 }
 
 fn lerp(a: u8, b: u8, t: f32) -> u8 {
@@ -340,24 +418,26 @@ fn icon_image() -> Option<image::RgbaImage> {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    use std::sync::atomic::{AtomicIsize, Ordering};
-    use std::sync::Mutex;
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, SIZE, WPARAM};
+    use crate::splash::{self, CUTOUT_TEXT};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+    use std::sync::{Condvar, Mutex};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
         BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC,
-        DeleteObject, EndPaint, GetDC, GetDeviceCaps, GetTextExtentPoint32W, InvalidateRect,
-        ReleaseDC, SelectObject, SetBkMode, SetTextColor, TextOutW, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
-        DEFAULT_PITCH, DIB_RGB_COLORS, FW_BOLD, FW_NORMAL, LOGPIXELSX, OUT_DEFAULT_PRECIS,
-        PAINTSTRUCT, SRCCOPY, TRANSPARENT,
+        DeleteObject, EndPaint, GdiFlush, GetDC, GetDeviceCaps, GetTextExtentPoint32W,
+        IntersectClipRect, InvalidateRect, ReleaseDC, SelectObject, SetBkMode, SetTextAlign,
+        SetTextColor, TextOutW, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+        BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
+        DIB_RGB_COLORS, FW_BOLD, FW_NORMAL, LOGPIXELSX, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY,
+        TA_BOTTOM, TA_RIGHT, TRANSPARENT,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
         GetSystemMetrics, LoadCursorW, LoadIconW, PostMessageW, PostQuitMessage, RegisterClassW,
-        SetTimer, TranslateMessage, IDC_APPSTARTING, MSG, SM_CXSCREEN, SM_CYSCREEN, WM_CLOSE,
-        WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_TOPMOST,
-        WS_POPUP, WS_VISIBLE,
+        SetTimer, TranslateMessage, UpdateLayeredWindow, IDC_APPSTARTING, MSG, SM_CXSCREEN,
+        SM_CYSCREEN, ULW_ALPHA, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_PAINT, WM_TIMER, WNDCLASSW,
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
 
     /// The splash window, 0 when none is up.
@@ -365,11 +445,15 @@ mod imp {
     /// Whether a splash thread is running (the window may still be being
     /// made).
     static RUNNING: Mutex<bool> = Mutex::new(false);
+    static FINISHED: Condvar = Condvar::new();
     /// Closed before its window was made: the thread makes none.
-    static CLOSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static CLOSED: AtomicBool = AtomicBool::new(false);
+    #[cfg(test)]
+    static CUTOUT_PAINTED: AtomicBool = AtomicBool::new(false);
 
     struct Paint {
         icon: Option<image::RgbaImage>,
+        cutout: Option<Vec<u32>>,
         started: web_time::Instant,
         name: String,
         tagline: String,
@@ -387,7 +471,7 @@ mod imp {
         u32::from(c.r()) | (u32::from(c.g()) << 8) | (u32::from(c.b()) << 16)
     }
 
-    pub fn show() {
+    pub fn show(alternate: bool) {
         CLOSED.store(false, Ordering::SeqCst);
         let hwnd = WINDOW.load(Ordering::SeqCst);
         if hwnd != 0 {
@@ -406,6 +490,7 @@ mod imp {
             if p.is_none() {
                 *p = Some(Paint {
                     icon: icon_image(),
+                    cutout: None,
                     started: web_time::Instant::now(),
                     name: "TraceDraw".into(),
                     tagline: crate::i18n::tr("dialog.about_tagline"),
@@ -420,13 +505,24 @@ mod imp {
         let spawned = std::thread::Builder::new()
             .name("tracedraw-system-splash".into())
             .spawn(|| {
-                unsafe { run_window() };
+                unsafe { run_window(alternate) };
                 WINDOW.store(0, Ordering::SeqCst);
                 *RUNNING.lock().unwrap_or_else(|p| p.into_inner()) = false;
+                FINISHED.notify_all();
             });
         if spawned.is_err() {
             *RUNNING.lock().unwrap_or_else(|p| p.into_inner()) = false;
+            FINISHED.notify_all();
         }
+    }
+
+    pub fn active() -> bool {
+        *RUNNING.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn wait_until_closed() {
+        let running = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+        drop(FINISHED.wait_timeout_while(running, HAND_OVER, |running| *running));
     }
 
     pub fn close() {
@@ -439,7 +535,7 @@ mod imp {
         }
     }
 
-    unsafe fn run_window() {
+    unsafe fn run_window(alternate: bool) {
         let instance = GetModuleHandleW(std::ptr::null());
         let class = wide("TraceDrawSystemSplash");
         let wc = WNDCLASSW {
@@ -467,16 +563,30 @@ mod imp {
             96
         };
         let scale = (dpi.max(96) as f32) / 96.0;
-        let (pw, ph) = size_points();
-        let (w, h) = ((pw * scale).round() as i32, (ph * scale).round() as i32);
+        let size = splash::size(alternate) * scale;
+        let (w, h) = (size.x.round() as i32, size.y.round() as i32);
+        if alternate {
+            let Some(bitmap) = cutout_bitmap(w as u32, h as u32) else {
+                return;
+            };
+            if let Some(paint) = PAINT.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+                paint.cutout = Some(bitmap);
+            }
+        }
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         if CLOSED.load(Ordering::SeqCst) {
             return;
         }
         let title = wide("TraceDraw");
         // In front of the windows already open (#4584).
+        let ex_style = WS_EX_APPWINDOW | WS_EX_TOPMOST;
+        let ex_style = if alternate {
+            ex_style | WS_EX_LAYERED
+        } else {
+            ex_style
+        };
         let hwnd = CreateWindowExW(
-            WS_EX_APPWINDOW | WS_EX_TOPMOST,
+            ex_style,
             class.as_ptr(),
             title.as_ptr(),
             WS_POPUP | WS_VISIBLE,
@@ -549,7 +659,19 @@ mod imp {
             return;
         };
         let phase = p.started.elapsed().as_secs_f32() / 1.6;
-        let pixels = compose(w as usize, h as usize, phase, p.icon.as_ref());
+        let classic;
+        let cutout = p
+            .cutout
+            .as_deref()
+            .filter(|art| art.len() == w as usize * h as usize);
+        let pixels = if let Some(art) = cutout {
+            art
+        } else if p.cutout.is_some() {
+            return;
+        } else {
+            classic = compose(w as usize, h as usize, phase, p.icon.as_ref());
+            &classic
+        };
         let mem = CreateCompatibleDC(dc);
         if mem == 0 {
             return;
@@ -572,6 +694,9 @@ mod imp {
         let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
         let bmp = CreateDIBSection(mem, &info, DIB_RGB_COLORS, &mut bits, 0, 0);
         if bmp == 0 || bits.is_null() {
+            if bmp != 0 {
+                DeleteObject(bmp);
+            }
             DeleteDC(mem);
             return;
         }
@@ -579,7 +704,11 @@ mod imp {
         let old_bmp = SelectObject(mem, bmp);
         SetBkMode(mem, TRANSPARENT as i32);
         let l = layout(w as usize, h as usize);
-        let s = l.s;
+        let s = if cutout.is_some() {
+            (w as f32 / splash::size(true).x).min(h as f32 / splash::size(true).y)
+        } else {
+            l.s
+        };
         let face = wide("Segoe UI");
         let font = |size: f32, bold: bool| {
             CreateFontW(
@@ -610,61 +739,175 @@ mod imp {
             size.cx
         };
         use crate::ui::brand;
-        let (ix, iy, side) = l.icon;
-        let left = ix + side + 24.0 * s;
-        let name_font = font(46.0, true);
-        let tag_font = font(17.0, false);
-        let status_font = font(13.0, false);
-        let small_font = font(11.5, false);
-        // The name in two colours over the tagline, centred on the icon.
-        let name_h = 46.0 * s * 1.25;
-        let tag_h = 17.0 * s * 1.3;
-        let mut y = iy + side / 2.0 - (name_h + tag_h) / 2.0;
-        let (first, second) = p.name.split_at(5.min(p.name.len()));
-        let wx = text(name_font, left, y, first, Color32::WHITE);
-        text(name_font, left + wx as f32, y, second, brand::NAME_ACCENT);
-        y += name_h;
-        text(tag_font, left + 2.0 * s, y, &p.tagline, brand::TAGLINE);
         let status = crate::i18n::tr(Status::from_code(STATUS.load(Ordering::SeqCst)).key());
-        text(
-            status_font,
-            l.pad,
-            l.bar_y - 8.0 * s - 13.0 * s * 1.35,
-            &status,
-            brand::TAGLINE,
-        );
-        // The copyright at the left end of the footer, as the splash
-        // drawn by the renderer has it (#6137).
-        text(small_font, l.pad, l.foot_y, &p.copyright, brand::FOOTNOTE);
-        // The version at the right end of the footer.
-        let vw = {
-            let old = SelectObject(mem, small_font);
-            let wt: Vec<u16> = p.version.encode_utf16().collect();
-            let mut size = SIZE { cx: 0, cy: 0 };
-            GetTextExtentPoint32W(mem, wt.as_ptr(), wt.len() as i32, &mut size);
-            SelectObject(mem, old);
-            size.cx as f32
-        };
-        text(
-            small_font,
-            w as f32 - l.pad - vw,
-            l.foot_y,
-            &p.version,
-            brand::FOOTNOTE,
-        );
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-        for f in [name_font, tag_font, status_font, small_font] {
-            DeleteObject(f);
+        if let Some(art) = cutout {
+            let track = splash::cutout_track();
+            let left = track.left() * s;
+            let right = track.right() * s;
+            let top = (258.0 * s).floor() as i32;
+            let bottom = (343.0 * s).ceil() as i32;
+            IntersectClipRect(
+                mem,
+                (left - s).floor() as i32,
+                top,
+                right.ceil() as i32,
+                bottom,
+            );
+            SetTextAlign(mem, TA_BOTTOM);
+            let tag_font = font(15.0, false);
+            let status_font = font(12.0, false);
+            let small_font = font(10.5, false);
+            text(tag_font, left - s, 281.0 * s, &p.tagline, CUTOUT_TEXT);
+            text(small_font, left, 342.0 * s, &p.copyright, brand::FOOTNOTE);
+            SetTextAlign(mem, TA_BOTTOM | TA_RIGHT);
+            text(status_font, right, 307.0 * s, &p.version, CUTOUT_TEXT);
+            SetTextAlign(mem, TA_BOTTOM);
+            IntersectClipRect(
+                mem,
+                left.floor() as i32,
+                top,
+                (326.0 * s).round() as i32,
+                bottom,
+            );
+            text(status_font, left, 307.0 * s, &status, CUTOUT_TEXT);
+            for f in [tag_font, status_font, small_font] {
+                DeleteObject(f);
+            }
+            // GDI can clear the alpha byte as it draws the text.
+            GdiFlush();
+            let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), art.len());
+            let rows = (top as usize * w as usize)..(bottom.min(h) as usize * w as usize);
+            for (pixel, base) in pixels[rows.clone()].iter_mut().zip(&art[rows]) {
+                *pixel = (*pixel & 0x00ffffff) | (base & 0xff000000);
+            }
+            cutout_bar(pixels, w as usize, h as usize, phase);
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+            let shown = UpdateLayeredWindow(
+                hwnd,
+                0,
+                std::ptr::null(),
+                &SIZE { cx: w, cy: h },
+                mem,
+                &POINT { x: 0, y: 0 },
+                0,
+                &blend,
+                ULW_ALPHA,
+            );
+            if shown == 0 {
+                log::debug!(
+                    "could not update the native splash: {}",
+                    std::io::Error::last_os_error()
+                );
+            }
+            #[cfg(test)]
+            if shown != 0 {
+                CUTOUT_PAINTED.store(true, Ordering::SeqCst);
+            }
+        } else {
+            let (ix, iy, side) = l.icon;
+            let left = ix + side + 24.0 * s;
+            let name_font = font(46.0, true);
+            let tag_font = font(17.0, false);
+            let status_font = font(13.0, false);
+            let small_font = font(11.5, false);
+            // The name in two colours over the tagline, centred on the icon.
+            let name_h = 46.0 * s * 1.25;
+            let tag_h = 17.0 * s * 1.3;
+            let mut y = iy + side / 2.0 - (name_h + tag_h) / 2.0;
+            let (first, second) = p.name.split_at(5.min(p.name.len()));
+            let wx = text(name_font, left, y, first, Color32::WHITE);
+            text(name_font, left + wx as f32, y, second, brand::NAME_ACCENT);
+            y += name_h;
+            text(tag_font, left + 2.0 * s, y, &p.tagline, brand::TAGLINE);
+            text(
+                status_font,
+                l.pad,
+                l.bar_y - 8.0 * s - 13.0 * s * 1.35,
+                &status,
+                brand::TAGLINE,
+            );
+            // The copyright at the left end of the footer, as the splash
+            // drawn by the renderer has it (#6137).
+            text(small_font, l.pad, l.foot_y, &p.copyright, brand::FOOTNOTE);
+            SetTextAlign(mem, TA_RIGHT);
+            text(
+                small_font,
+                w as f32 - l.pad,
+                l.foot_y,
+                &p.version,
+                brand::FOOTNOTE,
+            );
+            BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+            for f in [name_font, tag_font, status_font, small_font] {
+                DeleteObject(f);
+            }
         }
         SelectObject(mem, old_bmp);
         DeleteObject(bmp);
         DeleteDC(mem);
+    }
+
+    #[test]
+    fn native_cutout_paints_before_the_handoff_and_closes() {
+        show(true);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
+        while !CUTOUT_PAINTED.load(Ordering::SeqCst)
+            && active()
+            && web_time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let painted = CUTOUT_PAINTED.load(Ordering::SeqCst);
+        let was_active = active();
+        close();
+        wait_until_closed();
+        assert!(
+            painted,
+            "the native layered window accepted the cutout bitmap"
+        );
+        assert!(was_active, "the editor waits while the native cutout is up");
+        assert!(
+            !active(),
+            "the native window is gone before the editor draws"
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cutout_keeps_transparent_edges_and_moves_only_the_bar() {
+        for (w, h) in [(858, 431), (1073, 539), (1716, 862)] {
+            let original = cutout_bitmap(w, h).expect("the cutout decodes");
+            assert_eq!(original[0], 0);
+            assert_eq!(original[(h / 2 * w + w / 4) as usize] >> 24, 255);
+            assert!(original.iter().any(|&p| (1..255).contains(&(p >> 24))));
+            assert!(original.iter().all(|p| {
+                let [a, r, g, b] = p.to_be_bytes();
+                [r, g, b].into_iter().all(|channel| channel <= a)
+            }));
+
+            let mut first = original.clone();
+            let mut later = original.clone();
+            cutout_bar(&mut first, w as usize, h as usize, 0.0);
+            cutout_bar(&mut later, w as usize, h as usize, 0.5);
+            assert!(first != later);
+            for (i, (&before, &after)) in original.iter().zip(&later).enumerate() {
+                if before != after {
+                    let y = (i / w as usize) as f32 * 431.0 / h as f32;
+                    assert!((313.0..318.0).contains(&y));
+                    assert_eq!(before >> 24, after >> 24);
+                }
+            }
+        }
+    }
 
     /// The picture fills the window with the brand gradient, the icon in
     /// its box and the moving part of the bar where `phase` puts it.

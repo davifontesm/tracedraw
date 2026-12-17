@@ -510,13 +510,14 @@ pub fn watch_start(
                         if let Some(d) = &decline {
                             d.store(true, Ordering::SeqCst);
                         }
-                        // The splash says another way is tried and stays
-                        // until the new start shows its own (#4321).
-                        crate::native_splash::set_status(crate::native_splash::Status::TryingAnother);
+                        // Transfer the startup splash to the new process
+                        // before trying the next renderer (#4321).
+                        crate::native_splash::prepare_retry();
                         if spawn_with(n, &args) {
                             std::thread::sleep(crate::native_splash::HAND_OVER);
                             std::process::exit(0);
                         }
+                        crate::native_splash::show(crate::native_splash::Status::TryingAnother);
                         log::error!("could not start TraceDraw again with {n:?}");
                         return;
                     }
@@ -1096,8 +1097,7 @@ pub fn take_restart_after_exit() -> Option<Mode> {
 
 /// Run TraceDraw again with `next`, the other arguments kept, until it
 /// ends; false when it did not start. `retry`: the renderer of this start
-/// failed, and the new start's splash says another way is tried, this
-/// start's splash staying up until that one shows (#4321).
+/// failed, and the new start's splash says another way is tried (#4321).
 pub fn restart_with(next: Mode, args: &[String], retry: bool) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
@@ -1112,7 +1112,11 @@ pub fn restart_with(next: Mode, args: &[String], retry: bool) -> bool {
     } else {
         cmd.env_remove(crate::native_splash::RETRY_ENV);
     }
-    cmd.status().is_ok()
+    let started = cmd.status().is_ok();
+    if retry && !started {
+        crate::native_splash::show(crate::native_splash::Status::TryingAnother);
+    }
+    started
 }
 
 /// Start TraceDraw again with `next` without waiting for it; false when
