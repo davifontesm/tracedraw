@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK একটি ফোল্ডার চা�
 contact_sheet.subfolders = "সাবফোল্ডারও" # mt
 contact_sheet.subfolders_desc = "বেছে নেওয়া ফোল্ডারের ভেতরের ফোল্ডারগুলোর ছবি ও অঙ্কনও আনে।" # mt
 contact_sheet.folder_empty = "ফোল্ডারে আমদানি করার মতো কোনো ছবি বা অঙ্কন নেই।" # mt
+contact_sheet.folder_cut = "ফোল্ডারে {max}টির বেশি ফাইল আছে: শুধু প্রথম {max}টি আনা হয়েছে।" # mt
 contact_sheet.frame = "ফ্রেম" # mt
 contact_sheet.frame_desc = "প্রতিটি ছবির চারপাশে দেখানো রং ও প্রস্থে একটি ফ্রেম আঁকে।" # mt
 contact_sheet.frame_width = "ফ্রেমের প্রস্থ" # mt

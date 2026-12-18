@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "يطلب موافق مجلدًا، وتُست�
 contact_sheet.subfolders = "والمجلدات الفرعية أيضًا" # mt
 contact_sheet.subfolders_desc = "يستورد أيضًا صور ورسوم المجلدات داخل المجلد المختار." # mt
 contact_sheet.folder_empty = "لا يحتوي المجلد على صور أو رسوم يمكن استيرادها." # mt
+contact_sheet.folder_cut = "يحتوي المجلد على أكثر من {max} ملف: تم استيراد أول {max} ملف فقط." # mt
 contact_sheet.frame = "إطار" # mt
 contact_sheet.frame_desc = "يرسم إطارًا حول كل صورة باللون والعرض المعروضين." # mt
 contact_sheet.frame_width = "عرض الإطار" # mt

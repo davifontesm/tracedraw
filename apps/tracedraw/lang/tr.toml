@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "Tamam bir klasör ister ve içindeki her resim
 contact_sheet.subfolders = "Alt klasörler de" # mt
 contact_sheet.subfolders_desc = "Seçilen klasörün içindeki klasörlerin resim ve çizimlerini de getirir." # mt
 contact_sheet.folder_empty = "Klasörde içe aktarılabilecek resim veya çizim yok." # mt
+contact_sheet.folder_cut = "Klasörde {max} dosyadan fazlası var: yalnızca ilk {max} dosya alındı." # mt
 contact_sheet.frame = "Çerçeve" # mt
 contact_sheet.frame_desc = "Her resmin etrafına gösterilen renk ve kalınlıkta bir çerçeve çizer." # mt
 contact_sheet.frame_width = "Çerçeve kalınlığı" # mt

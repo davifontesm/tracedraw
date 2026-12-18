@@ -13831,6 +13831,7 @@ contact_sheet.from_folder_desc = "OK hỏi một thư mục, và mọi ảnh và
 contact_sheet.subfolders = "Cả thư mục con" # mt
 contact_sheet.subfolders_desc = "Nhập cả ảnh và bản vẽ trong các thư mục bên trong thư mục đã chọn." # mt
 contact_sheet.folder_empty = "Thư mục không có ảnh hay bản vẽ nào nhập được." # mt
+contact_sheet.folder_cut = "Thư mục có hơn {max} tệp: chỉ {max} tệp đầu tiên được nhập." # mt
 contact_sheet.frame = "Khung" # mt
 contact_sheet.frame_desc = "Vẽ khung quanh mỗi ảnh, với màu và độ rộng đã hiển thị." # mt
 contact_sheet.frame_width = "Độ rộng khung" # mt

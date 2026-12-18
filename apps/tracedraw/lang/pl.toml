@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK prosi o folder, a każdy obraz i rysunek z 
 contact_sheet.subfolders = "Także podfoldery" # mt
 contact_sheet.subfolders_desc = "Importuje też obrazy i rysunki z folderów wewnątrz wybranego." # mt
 contact_sheet.folder_empty = "Folder nie zawiera obrazów ani rysunków, które można zaimportować." # mt
+contact_sheet.folder_cut = "Folder zawiera ponad {max} plików: zaimportowano tylko pierwsze {max}." # mt
 contact_sheet.frame = "Ramka" # mt
 contact_sheet.frame_desc = "Rysuje ramkę wokół każdego obrazu, w pokazanym kolorze i grubości." # mt
 contact_sheet.frame_width = "Grubość ramki" # mt

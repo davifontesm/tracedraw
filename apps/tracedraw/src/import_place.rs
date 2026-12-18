@@ -142,6 +142,7 @@ impl App {
     /// File > Import with a file chosen: wait for its place when Options
     /// > Global > File Formats says so, else bring it in at once.
     pub fn import_picked_many(&mut self, paths: Vec<std::path::PathBuf>) {
+        self.import_end_status.clear();
         let mut paths = paths.into_iter();
         let Some(first) = paths.next() else {
             return;
@@ -182,6 +183,9 @@ impl App {
             None => {
                 self.import_cells.clear();
             self.import_cell_jobs.clear();
+                if !self.import_end_status.is_empty() {
+                    self.status = std::mem::take(&mut self.import_end_status);
+                }
                 let Some(batch) = self.import_batch.take() else {
                     return;
                 };

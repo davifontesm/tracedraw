@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK एक फ़ोल्डर माँग�
 contact_sheet.subfolders = "सबफ़ोल्डर भी" # mt
 contact_sheet.subfolders_desc = "चुने गए फ़ोल्डर के भीतर के फ़ोल्डरों के चित्र और ड्रॉइंग भी लाता है।" # mt
 contact_sheet.folder_empty = "फ़ोल्डर में आयात करने योग्य कोई चित्र या ड्रॉइंग नहीं है।" # mt
+contact_sheet.folder_cut = "फ़ोल्डर में {max} से अधिक फ़ाइलें हैं: केवल पहली {max} फ़ाइलें लाई गईं।" # mt
 contact_sheet.frame = "फ़्रेम" # mt
 contact_sheet.frame_desc = "हर चित्र के चारों ओर दिखाए गए रंग और चौड़ाई में फ़्रेम बनाता है।" # mt
 contact_sheet.frame_width = "फ़्रेम की चौड़ाई" # mt

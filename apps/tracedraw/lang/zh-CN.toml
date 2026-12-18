@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "确定后会询问文件夹，其中的每张�
 contact_sheet.subfolders = "包括子文件夹" # mt
 contact_sheet.subfolders_desc = "同时导入所选文件夹内各文件夹的图片和绘图。" # mt
 contact_sheet.folder_empty = "该文件夹中没有可导入的图片或绘图。" # mt
+contact_sheet.folder_cut = "文件夹中的文件超过 {max} 个：只导入了前 {max} 个。" # mt
 contact_sheet.frame = "边框" # mt
 contact_sheet.frame_desc = "在每张图片周围按所示颜色和宽度绘制边框。" # mt
 contact_sheet.frame_width = "边框宽度" # mt

@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK demande un dossier, et chaque image et dess
 contact_sheet.subfolders = "Sous-dossiers aussi" # mt
 contact_sheet.subfolders_desc = "Importe aussi les images et dessins des dossiers contenus dans celui choisi." # mt
 contact_sheet.folder_empty = "Le dossier ne contient aucune image ni aucun dessin importable." # mt
+contact_sheet.folder_cut = "Le dossier contient plus de {max} fichiers : seuls les {max} premiers ont été importés." # mt
 contact_sheet.frame = "Cadre" # mt
 contact_sheet.frame_desc = "Dessine un cadre autour de chaque image, de la couleur et de l'épaisseur indiquées." # mt
 contact_sheet.frame_width = "Épaisseur du cadre" # mt

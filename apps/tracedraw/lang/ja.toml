@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK でフォルダーを尋ね、その中の�
 contact_sheet.subfolders = "サブフォルダーも" # mt
 contact_sheet.subfolders_desc = "選んだフォルダー内のフォルダーの画像と図面も取り込みます。" # mt
 contact_sheet.folder_empty = "フォルダーに読み込める画像や図面がありません。" # mt
+contact_sheet.folder_cut = "フォルダーに {max} 個を超えるファイルがあります。最初の {max} 個だけを読み込みました。" # mt
 contact_sheet.frame = "枠" # mt
 contact_sheet.frame_desc = "各画像の周りに、表示された色と幅で枠を描きます。" # mt
 contact_sheet.frame_width = "枠の幅" # mt

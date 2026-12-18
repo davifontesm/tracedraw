@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "Aceptar pide una carpeta, y cada imagen y dibu
 contact_sheet.subfolders = "También subcarpetas" # mt
 contact_sheet.subfolders_desc = "Trae también las imágenes y dibujos de las carpetas dentro de la elegida." # mt
 contact_sheet.folder_empty = "La carpeta no contiene imágenes ni dibujos que se puedan importar." # mt
+contact_sheet.folder_cut = "La carpeta tiene más de {max} archivos: solo se trajeron los primeros {max}." # mt
 contact_sheet.frame = "Marco" # mt
 contact_sheet.frame_desc = "Dibuja un marco alrededor de la caja de cada imagen, con el color y ancho mostrados." # mt
 contact_sheet.frame_width = "Ancho del marco" # mt

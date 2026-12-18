@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK pede uma pasta, e cada imagem e desenho del
 contact_sheet.subfolders = "Subpastas também" # mt
 contact_sheet.subfolders_desc = "Traz também as imagens e desenhos das pastas dentro da escolhida." # mt
 contact_sheet.folder_empty = "A pasta não tem imagens nem desenhos que possam ser importados." # mt
+contact_sheet.folder_cut = "A pasta tem mais de {max} arquivos: só os primeiros {max} foram trazidos." # mt
 contact_sheet.frame = "Moldura" # mt
 contact_sheet.frame_desc = "Desenha uma moldura em volta da caixa de cada imagem, na cor e largura mostradas." # mt
 contact_sheet.frame_width = "Largura da moldura" # mt

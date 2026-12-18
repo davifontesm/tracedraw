@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK meminta folder, dan setiap gambar dan gamba
 contact_sheet.subfolders = "Subfolder juga" # mt
 contact_sheet.subfolders_desc = "Juga mengimpor gambar dan gambar vektor dari folder di dalam folder yang dipilih." # mt
 contact_sheet.folder_empty = "Folder tidak berisi gambar yang dapat diimpor." # mt
+contact_sheet.folder_cut = "Folder berisi lebih dari {max} berkas: hanya {max} berkas pertama yang dimasukkan." # mt
 contact_sheet.frame = "Bingkai" # mt
 contact_sheet.frame_desc = "Menggambar bingkai di sekitar setiap gambar, dengan warna dan lebar yang ditampilkan." # mt
 contact_sheet.frame_width = "Lebar bingkai" # mt

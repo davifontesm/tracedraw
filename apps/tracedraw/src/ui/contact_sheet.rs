@@ -329,7 +329,20 @@ pub fn type_list(types: &str) -> Vec<String> {
 }
 
 /// [`folder_files`] of the kinds `types` lists only ([`type_list`]).
+#[cfg(test)]
 pub fn folder_files_of(dir: &std::path::Path, subfolders: bool, types: &str) -> Vec<std::path::PathBuf> {
+    folder_files_capped(dir, subfolders, types, MAX_FOLDER_FILES).0
+}
+
+/// [`folder_files_of`] with the most files it gives, `max`, and whether the
+/// folder held more than that, so the list was cut (#6677: the cut came
+/// with no word of it).
+pub fn folder_files_capped(
+    dir: &std::path::Path,
+    subfolders: bool,
+    types: &str,
+    max: usize,
+) -> (Vec<std::path::PathBuf>, bool) {
     let kinds = type_list(types);
     let wanted = |p: &std::path::Path| {
         kinds.is_empty()
@@ -361,7 +374,7 @@ pub fn folder_files_of(dir: &std::path::Path, subfolders: bool, types: &str) -> 
                     out.push(p);
                 }
             }
-            if out.len() > MAX_FOLDER_FILES * 4 {
+            if out.len() > max * 4 {
                 break;
             }
         }
@@ -369,8 +382,9 @@ pub fn folder_files_of(dir: &std::path::Path, subfolders: bool, types: &str) -> 
     #[cfg(target_arch = "wasm32")]
     let _ = (dir, subfolders, &wanted);
     out.sort();
-    out.truncate(MAX_FOLDER_FILES);
-    out
+    let cut = out.len() > max;
+    out.truncate(max);
+    (out, cut)
 }
 
 impl App {
@@ -385,12 +399,9 @@ impl App {
                 crate::files::FolderUse::ContactSheet.action()
             {
                 crate::files::pick_folder_with(token, None, move |app, dir| {
-                    let paths = folder_files_of(&dir, cs.subfolders, &cs.types);
-                    if paths.is_empty() {
-                        app.status = tr("contact_sheet.folder_empty");
-                    } else {
-                        app.import_contact_sheet(&cs, paths);
-                    }
+                    let (paths, cut) =
+                        folder_files_capped(&dir, cs.subfolders, &cs.types, MAX_FOLDER_FILES);
+                    app.import_contact_sheet_folder(&cs, paths, cut);
                 });
                 return;
             }
@@ -407,6 +418,32 @@ impl App {
             .pick_files(self, move |app, paths| {
                 app.import_contact_sheet(&cs, paths);
             });
+    }
+
+    /// The files of a folder in as a contact sheet. `cut` says the folder
+    /// held more than [`MAX_FOLDER_FILES`] and `paths` are the first of
+    /// them: the status line says so, at once and again when the last file
+    /// is in, as each file placed clears it (#6677).
+    pub fn import_contact_sheet_folder(
+        &mut self,
+        cs: &ContactSheet,
+        paths: Vec<std::path::PathBuf>,
+        cut: bool,
+    ) {
+        if paths.is_empty() {
+            self.status = tr("contact_sheet.folder_empty");
+            return;
+        }
+        self.import_end_status.clear();
+        self.import_contact_sheet(cs, paths);
+        if cut {
+            let note = crate::i18n::trf(
+                "contact_sheet.folder_cut",
+                &[("max", &MAX_FOLDER_FILES.to_string())],
+            );
+            self.status = note.clone();
+            self.import_end_status = note;
+        }
     }
 
     /// Bring `paths` in on the current page in a grid as `cs` says, and on
@@ -1268,6 +1305,52 @@ mod tests {
         assert_eq!(cells.len(), count);
         assert_eq!(cells.iter().map(|c| c.page).max(), Some(count.div_ceil(100) - 1));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_over_its_most_files_is_cut_and_says_so() {
+        // #6677: the cut came with no word of it.
+        let dir = std::env::temp_dir().join(format!("tracedraw-cs-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        for i in 0..120 {
+            std::fs::write(dir.join(format!("icon-{i:03}.svg")), svg).expect("svg");
+        }
+        let (files, cut) = folder_files_capped(&dir, false, "svg", 50);
+        assert!(cut, "120 files over a most of 50");
+        assert_eq!(files.len(), 50);
+        assert_eq!(file_name(&files[0]), "icon-000.svg");
+        assert_eq!(file_name(&files[49]), "icon-049.svg");
+        for max in [120, 200] {
+            let (files, cut) = folder_files_capped(&dir, false, "svg", max);
+            assert!(!cut, "120 files within a most of {max}");
+            assert_eq!(files.len(), 120);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cut_folder_says_so_on_the_status_line_after_its_last_file() {
+        let cs = ContactSheet {
+            columns: 2,
+            ..Default::default()
+        };
+        let most = MAX_FOLDER_FILES.to_string();
+        for cut in [true, false] {
+            let dir = photos(if cut { "said" } else { "unsaid" }, &[(40, 20), (10, 30), (25, 25)]);
+            let mut app = App::headless();
+            app.settings.formats.import_with_cursor = false;
+            app.import_contact_sheet_folder(&cs, folder_files(&dir, false), cut);
+            assert_eq!(app.status.contains(&most), cut, "status: {}", app.status);
+            for _ in 0..10 {
+                app.advance_import_queue();
+            }
+            assert!(app.import_cells.is_empty());
+            assert_eq!(app.status.contains(&most), cut, "status: {}", app.status);
+            assert!(app.import_end_status.is_empty());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

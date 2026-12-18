@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "確定後會詢問資料夾，其中的每張�
 contact_sheet.subfolders = "包含子資料夾" # mt
 contact_sheet.subfolders_desc = "同時匯入所選資料夾內各資料夾的圖片和繪圖。" # mt
 contact_sheet.folder_empty = "該資料夾中沒有可匯入的圖片或繪圖。" # mt
+contact_sheet.folder_cut = "資料夾中的檔案超過 {max} 個：只匯入了前 {max} 個。" # mt
 contact_sheet.frame = "外框" # mt
 contact_sheet.frame_desc = "在每張圖片周圍以所示顏色和寬度繪製外框。" # mt
 contact_sheet.frame_width = "外框寬度" # mt

@@ -13719,6 +13719,7 @@ contact_sheet.from_folder_desc = "Az OK gomb megnyomásakor bekér egy mappát, 
 contact_sheet.subfolders = "Almappák is"
 contact_sheet.subfolders_desc = "A kiválasztott mappán belüli almappák képeit és rajzait is betölti."
 contact_sheet.folder_empty = "A mappa nem tartalmaz importálható képeket vagy rajzokat."
+contact_sheet.folder_cut = "A mappa több mint {max} fájlt tartalmaz: csak az első {max} került be."
 contact_sheet.frame = "Keret"
 contact_sheet.frame_desc = "Keretet rajzol minden kép befoglalója köré a megadott színnel és szélességgel."
 contact_sheet.frame_width = "Keret szélessége"

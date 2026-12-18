@@ -13796,6 +13796,7 @@ contact_sheet.from_folder_desc = "확인을 누르면 폴더를 묻고, 그 안�
 contact_sheet.subfolders = "하위 폴더 포함"
 contact_sheet.subfolders_desc = "선택한 폴더 안의 폴더에 있는 그림과 드로잉도 가져옵니다."
 contact_sheet.folder_empty = "폴더에 가져올 수 있는 그림이나 드로잉이 없습니다."
+contact_sheet.folder_cut = "폴더에 파일이 {max}개보다 많습니다. 처음 {max}개만 가져왔습니다."
 contact_sheet.frame = "프레임"
 contact_sheet.frame_desc = "각 그림 상자 둘레에 표시된 색과 너비로 프레임을 그립니다."
 contact_sheet.frame_width = "프레임 너비"

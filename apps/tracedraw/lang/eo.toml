@@ -13829,6 +13829,7 @@ contact_sheet.from_folder_desc = "Bone petas dosierujon, kaj ĉiu bildo kaj dese
 contact_sheet.subfolders = "Ankaŭ subdosierujoj" # mt
 contact_sheet.subfolders_desc = "Ankaŭ alportas la bildojn kaj desegnaĵojn de la dosierujoj en la elektita." # mt
 contact_sheet.folder_empty = "La dosierujo enhavas neniujn importeblajn bildojn aŭ desegnaĵojn." # mt
+contact_sheet.folder_cut = "La dosierujo enhavas pli ol {max} dosierojn: nur la unuaj {max} estis enportitaj." # mt
 contact_sheet.frame = "Kadro" # mt
 contact_sheet.frame_desc = "Desegnas kadron ĉirkaŭ ĉiu bildo, en la montrita koloro kaj larĝo." # mt
 contact_sheet.frame_width = "Kadra larĝo" # mt

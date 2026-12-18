@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK požádá o složku a každý obrázek a kr
 contact_sheet.subfolders = "I podsložky" # mt
 contact_sheet.subfolders_desc = "Importuje i obrázky a kresby ze složek uvnitř zvolené." # mt
 contact_sheet.folder_empty = "Složka neobsahuje žádné obrázky ani kresby, které lze importovat." # mt
+contact_sheet.folder_cut = "Složka obsahuje více než {max} souborů: bylo převzato jen prvních {max}." # mt
 contact_sheet.frame = "Rámeček" # mt
 contact_sheet.frame_desc = "Nakreslí rámeček kolem každého obrázku v zobrazené barvě a šířce." # mt
 contact_sheet.frame_width = "Šířka rámečku" # mt

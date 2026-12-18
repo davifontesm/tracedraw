@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "ຕົກລົງ ຈະຖາມຫາໂຟ
 contact_sheet.subfolders = "ລວມໂຟນເດີຍ່ອຍ" # mt
 contact_sheet.subfolders_desc = "ນຳເຂົ້າຮູບ ແລະ ພາບວາດຈາກໂຟນເດີພາຍໃນໂຟນເດີທີ່ເລືອກນຳ." # mt
 contact_sheet.folder_empty = "ໂຟນເດີບໍ່ມີຮູບ ຫຼື ພາບວາດທີ່ນຳເຂົ້າໄດ້." # mt
+contact_sheet.folder_cut = "ໂຟນເດີມີຫຼາຍກວ່າ {max} ໄຟລ໌: ນຳເຂົ້າສະເພາະ {max} ໄຟລ໌ທຳອິດເທົ່ານັ້ນ." # mt
 contact_sheet.frame = "ກອບ" # mt
 contact_sheet.frame_desc = "ແຕ້ມກອບອ້ອມແຕ່ລະຮູບ ດ້ວຍສີ ແລະ ຄວາມກວ້າງທີ່ສະແດງ." # mt
 contact_sheet.frame_width = "ຄວາມກວ້າງກອບ" # mt

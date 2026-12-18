@@ -13797,6 +13797,7 @@ contact_sheet.from_folder_desc = "OK asks for a folder, and every picture and dr
 contact_sheet.subfolders = "Subfolders too"
 contact_sheet.subfolders_desc = "Also brings in the pictures and drawings of the folders inside the chosen one."
 contact_sheet.folder_empty = "The folder holds no pictures or drawings that can be imported."
+contact_sheet.folder_cut = "The folder holds more than {max} files: only the first {max} were brought in."
 contact_sheet.frame = "Frame"
 contact_sheet.frame_desc = "Draws a frame around each picture's box, in the colour and width shown."
 contact_sheet.frame_width = "Frame width"

@@ -2267,6 +2267,9 @@ pub struct App {
     /// Columns and rows the drag placing several files lays them out in
     /// (the arrow keys change them while it lasts).
     pub import_grid: (u32, u32),
+    /// What the status line says once the last file of this import is in
+    /// (a folder cut at its most files, #6677); empty for none.
+    pub import_end_status: String,
     /// The grid cells the files still to come in go to, in order.
     pub import_cells: std::collections::VecDeque<tracedraw_core::geometry::Rect>,
     /// Beside each of `import_cells`: its page and Rasterize (#5063).
@@ -4309,6 +4312,7 @@ impl App {
             import_queue: Default::default(),
             import_batch: None,
             import_grid: (1, 1),
+            import_end_status: String::new(),
             import_cells: Default::default(),
             import_cell_jobs: Default::default(),
             import_rasterize: None,

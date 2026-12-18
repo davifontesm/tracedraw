@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK запрашивает папку, и ка�
 contact_sheet.subfolders = "И подпапки" # mt
 contact_sheet.subfolders_desc = "Импортирует также изображения и рисунки из папок внутри выбранной." # mt
 contact_sheet.folder_empty = "В папке нет изображений или рисунков, которые можно импортировать." # mt
+contact_sheet.folder_cut = "В папке больше {max} файлов: добавлены только первые {max}." # mt
 contact_sheet.frame = "Рамка" # mt
 contact_sheet.frame_desc = "Рисует рамку вокруг каждого изображения указанного цвета и толщины." # mt
 contact_sheet.frame_width = "Толщина рамки" # mt

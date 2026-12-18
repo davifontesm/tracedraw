@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK vraagt om een map, en elke afbeelding en te
 contact_sheet.subfolders = "Ook submappen" # mt
 contact_sheet.subfolders_desc = "Importeert ook de afbeeldingen en tekeningen uit de mappen in de gekozen map." # mt
 contact_sheet.folder_empty = "De map bevat geen afbeeldingen of tekeningen die geïmporteerd kunnen worden." # mt
+contact_sheet.folder_cut = "De map bevat meer dan {max} bestanden: alleen de eerste {max} zijn geïmporteerd." # mt
 contact_sheet.frame = "Kader" # mt
 contact_sheet.frame_desc = "Tekent een kader rond elke afbeelding, in de getoonde kleur en breedte." # mt
 contact_sheet.frame_width = "Kaderbreedte" # mt

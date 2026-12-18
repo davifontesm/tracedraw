@@ -13836,6 +13836,7 @@ contact_sheet.from_folder_desc = "OK chiede una cartella, e ogni immagine e dise
 contact_sheet.subfolders = "Anche sottocartelle" # mt
 contact_sheet.subfolders_desc = "Importa anche le immagini e i disegni delle cartelle dentro quella scelta." # mt
 contact_sheet.folder_empty = "La cartella non contiene immagini o disegni importabili." # mt
+contact_sheet.folder_cut = "La cartella contiene più di {max} file: sono stati importati solo i primi {max}." # mt
 contact_sheet.frame = "Cornice" # mt
 contact_sheet.frame_desc = "Disegna una cornice attorno a ogni immagine, del colore e spessore indicati." # mt
 contact_sheet.frame_width = "Spessore cornice" # mt

@@ -13833,6 +13833,7 @@ contact_sheet.from_folder_desc = "OK просить теку, і кожне зо
 contact_sheet.subfolders = "І підтеки" # mt
 contact_sheet.subfolders_desc = "Імпортує також зображення і малюнки з тек усередині вибраної." # mt
 contact_sheet.folder_empty = "У теці немає зображень чи малюнків, які можна імпортувати." # mt
+contact_sheet.folder_cut = "У теці понад {max} файлів: додано лише перші {max}." # mt
 contact_sheet.frame = "Рамка" # mt
 contact_sheet.frame_desc = "Малює рамку навколо кожного зображення вказаного кольору й товщини." # mt
 contact_sheet.frame_width = "Товщина рамки" # mt
