@@ -6,6 +6,7 @@ full, row-by-row status.
 
 ## Unreleased
 
+- Import as Contact Sheet from a folder: a folder of up to 20,000 pictures and drawings comes in whole, each hundred on a page; a folder of 4,176 icons gave its first 2,000 files and 20 pages, and said nothing of the rest (#6677).
 - Android: the APKs are signed with the project's fixed key, the one the Play bundle is signed with, once the build has it; each build made a debug key of its own, so Android refused to install a newer APK over the one on the device and it had to be removed first (D#6540). Moving from an earlier APK still needs that one removal.
 - CIE Lab TIFF pictures stored in several strips that lie apart read each strip from its own place; the rows were read as one run from the first strip, so padding between strips came in as pixels. A Lab TIFF past the picture size limit is refused, as other TIFFs are (#6601).
 - Text in a font whose line metrics give its descender above the baseline, as some fonts for Hindi and Marathi do, takes its room from the font's other metrics: the caret stood above the letters and paragraph text rose above its frame (#6615).

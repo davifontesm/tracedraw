@@ -117,8 +117,11 @@ impl Default for ContactSheet {
 /// Most cells across, and most rows.
 pub const MAX_COLUMNS: u32 = 50;
 
-/// Most files a folder gives one sheet.
-pub const MAX_FOLDER_FILES: usize = 2000;
+/// Most files a folder gives one sheet. A folder of 4,000 icons is a
+/// catalogue of 40 pages of 100, so the cap sits well above what a
+/// folder of pictures or drawings holds (#6677: a cap of 2,000 cut such a
+/// folder short at 20 pages with no word of it).
+pub const MAX_FOLDER_FILES: usize = 20_000;
 
 /// One cell of the sheet.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1237,6 +1240,33 @@ mod tests {
         assert_eq!(objs.len(), 2, "{objs:?}");
         let pic = crate::app::App::read_file_objects(&dir.join("photo-0.png")).expect("png read");
         assert!(matches!(pic.as_slice(), [s] if matches!(s.kind, ShapeKind::Bitmap { .. })));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_of_thousands_of_drawings_gives_every_one_and_a_page_each_hundred() {
+        // #6677: a folder of 4,176 icons gave 2,000 files, 20 pages.
+        let dir = std::env::temp_dir().join(format!("tracedraw-cs-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let count = 4176;
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        for i in 0..count {
+            let name = format!("icon-{i:05}.svg");
+            std::fs::write(dir.join(name), svg).expect("svg");
+        }
+        let files = folder_files_of(&dir, false, "svg");
+        assert_eq!(files.len(), count, "no icon is left out");
+        assert_eq!(file_name(&files[0]), "icon-00000.svg");
+        assert_eq!(file_name(&files[count - 1]), "icon-04175.svg");
+        let cs = ContactSheet {
+            columns: 10,
+            rows: 10,
+            ..ContactSheet::default()
+        };
+        let cells = cs.cells(files.len(), Rect::new(0.0, 0.0, 210.0, 297.0));
+        assert_eq!(cells.len(), count);
+        assert_eq!(cells.iter().map(|c| c.page).max(), Some(count.div_ceil(100) - 1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
