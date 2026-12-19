@@ -1,0 +1,131 @@
+name: Fitted text scale validation
+
+on:
+  push:
+    branches: [test/fitted-text-scale]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fitted-text-scale-release
+      - name: Install editor and visual test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev \
+            xvfb python3-xlib imagemagick fonts-liberation libxkbcommon-x11-0 libgl1-mesa-dri
+      - name: Record source revisions
+        run: |
+          git rev-parse HEAD^ > "$RUNNER_TEMP/fix-sha"
+          git rev-parse HEAD^^ > "$RUNNER_TEMP/base-sha"
+          git diff "$(cat "$RUNNER_TEMP/base-sha")" "$(cat "$RUNNER_TEMP/fix-sha")" -- apps/tracedraw/src/text_path.rs > "$RUNNER_TEMP/regression-test.patch"
+          git switch --detach "$(cat "$RUNNER_TEMP/fix-sha")"
+          git log -1 --oneline
+          grep -n 'set_distance(distance)' apps/tracedraw/src/text_frames.rs
+      - name: Focused tests with the fix
+        run: |
+          set -o pipefail
+          cargo test --locked --release -p tracedraw --lib -- \
+            text_path:: text_frames:: 2>&1 | tee "$RUNNER_TEMP/fix-focused-tests.txt"
+          grep -Fq 'a_centred_text_on_a_circle_scaled_with_the_handles_keeps_its_place ... ok' "$RUNNER_TEMP/fix-focused-tests.txt"
+          grep -Fq 'scaling_a_text_on_a_path_scales_its_letters_not_the_path ... ok' "$RUNNER_TEMP/fix-focused-tests.txt"
+          grep -Fq 'the_drag_outline_of_a_scaled_fitted_text_stays_on_its_path ... ok' "$RUNNER_TEMP/fix-focused-tests.txt"
+          grep -Fq 'distance_from_the_path_keeps_the_text_in_its_place ... ok' "$RUNNER_TEMP/fix-focused-tests.txt"
+      - name: Clippy on the lines the fix changes
+        run: |
+          # The repository gate leaves the app crate out (build.yml), and
+          # the app has warnings of its own on main, so the whole crate
+          # cannot be denied: fail only on a message inside a changed line.
+          cargo clippy --locked --release -p tracedraw --lib --tests --message-format=short \
+            > "$RUNNER_TEMP/clippy.txt" 2>&1 || true
+          git diff -U0 "$(cat "$RUNNER_TEMP/base-sha")" "$(cat "$RUNNER_TEMP/fix-sha")" \
+            -- apps/tracedraw/src/text_frames.rs apps/tracedraw/src/text_path.rs \
+            > "$RUNNER_TEMP/changed.diff"
+          python3 - "$RUNNER_TEMP/clippy.txt" "$RUNNER_TEMP/changed.diff" <<'PY'
+          import re, sys
+          ranges = {}
+          cur = None
+          for line in open(sys.argv[2]):
+              m = re.match(r'\+\+\+ b/(.*)', line)
+              if m:
+                  cur = m.group(1)
+                  continue
+              m = re.match(r'@@ -\S+ \+(\d+)(?:,(\d+))? @@', line)
+              if m and cur:
+                  start = int(m.group(1))
+                  count = int(m.group(2) or 1)
+                  ranges.setdefault(cur, []).append((start, start + count - 1))
+          bad = []
+          for line in open(sys.argv[1]):
+              m = re.match(r'(apps/tracedraw/src/\S+?):(\d+):\d+: (warning|error)', line)
+              if m and any(a <= int(m.group(2)) <= b for a, b in ranges.get(m.group(1), [])):
+                  bad.append(line.rstrip())
+          print('changed ranges:', ranges)
+          print('messages inside them:', bad or 'none')
+          sys.exit(1 if bad else 0)
+          PY
+      - name: Build the Linux verification binary
+        run: |
+          cargo build --locked --release -p tracedraw
+          mkdir -p target/debug "$RUNNER_TEMP/binary"
+          ln -s ../release/tracedraw target/debug/tracedraw
+          cp target/release/tracedraw "$RUNNER_TEMP/binary/"
+          git rev-parse HEAD > "$RUNNER_TEMP/binary/revision.txt"
+          tar -C "$RUNNER_TEMP/binary" -czf "$RUNNER_TEMP/tracedraw-linux-x86_64.tar.gz" tracedraw revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-linux-x86_64-fitted-text-scale
+          path: ${{ runner.temp }}/tracedraw-linux-x86_64.tar.gz
+          if-no-files-found: error
+      - name: Run the project visual scripts
+        run: |
+          set -o pipefail
+          for test_script in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/screenshots/$test_script"
+            mkdir -p "$TRACEDRAW_SHOTS"
+            MONKEY_SEED=5929 scripts/visual/run.sh "scripts/visual/$test_script.py" | tee "$TRACEDRAW_SHOTS/driver.log"
+            grep -Fq 'app still running' "$TRACEDRAW_SHOTS/driver.log"
+            ! grep -qi 'panic' "$TRACEDRAW_SHOTS/app.log"
+          done
+      - name: Verify the regression test fails on the base
+        run: |
+          # Only the test, on the revision before the fix.
+          git switch --detach "$(cat "$RUNNER_TEMP/base-sha")"
+          git apply "$RUNNER_TEMP/regression-test.patch"
+          if grep -n 'set_distance(distance)' apps/tracedraw/src/text_frames.rs; then exit 1; fi
+          if cargo test --locked --release -p tracedraw --lib -- \
+            a_centred_text_on_a_circle_scaled_with_the_handles_keeps_its_place \
+            > "$RUNNER_TEMP/baseline-regression.txt" 2>&1; then
+            cat "$RUNNER_TEMP/baseline-regression.txt"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/baseline-regression.txt"
+          grep -Fq 'a_centred_text_on_a_circle_scaled_with_the_handles_keeps_its_place ... FAILED' "$RUNNER_TEMP/baseline-regression.txt"
+          grep -Fq ' became ' "$RUNNER_TEMP/baseline-regression.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fitted-text-scale-evidence
+          path: |
+            ${{ runner.temp }}/clippy.txt
+            ${{ runner.temp }}/screenshots/
+            ${{ runner.temp }}/fix-focused-tests.txt
+            ${{ runner.temp }}/baseline-regression.txt
