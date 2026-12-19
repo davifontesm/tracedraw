@@ -7,7 +7,9 @@
 //! the step the field was given; Ctrl a tenth or the fine step given,
 //! Shift ten times). Dragging left or right on the arrows, or on the
 //! field's label, slides the value: a step every few pixels, down and
-//! left lower, up and right higher, with the same keys (#1303).
+//! left lower, up and right higher, with the same keys (#1303). An arrow
+//! held down with the pointer still steps again and again, faster the
+//! longer it is held.
 //!
 //! `Response::changed()` is the one sign that the value was applied, typed
 //! or stepped: a step leaves the focus where it was, so a caller waiting
@@ -59,6 +61,64 @@ pub const DEFAULT_WIDTH: f32 = 64.0;
 
 /// The pixels of a drag on a field's arrows or label for one step.
 pub const DRAG_PX_PER_STEP: f32 = 4.0;
+
+/// An arrow held down, the pointer still: the seconds before it begins to
+/// repeat, shorter than a click's longest press so a held arrow never
+/// steps again when it is let go.
+const HOLD_DELAY: f64 = 0.4;
+/// The seconds between the steps of a held arrow, and between them once
+/// it has been held [`HOLD_FAST_AFTER`] seconds.
+const HOLD_EVERY: f64 = 0.07;
+const HOLD_EVERY_FAST: f64 = 0.035;
+const HOLD_FAST_AFTER: f64 = 1.5;
+/// The most steps one frame makes up for after a slow frame.
+const HOLD_MAX_PER_FRAME: i32 = 6;
+/// How far the pointer may stray from where an arrow was pressed, points,
+/// before the press is a drag (which slides the value) and not a hold.
+const HOLD_SLOP: f32 = DRAG_PX_PER_STEP;
+
+/// An arrow held down: when it began, when its next step is due, whether
+/// it has stepped by repeating, and whether the press turned into a drag.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hold {
+    start: f64,
+    next: f64,
+    repeating: bool,
+    dragged: bool,
+}
+
+impl Hold {
+    fn new(now: f64) -> Self {
+        Self {
+            start: now,
+            next: now + HOLD_DELAY,
+            repeating: false,
+            dragged: false,
+        }
+    }
+
+    /// The steps due at `now` (0 until the delay has passed), the next
+    /// one scheduled.
+    fn due(&mut self, now: f64) -> i32 {
+        if self.dragged || now < self.next {
+            return 0;
+        }
+        let every = if now - self.start >= HOLD_FAST_AFTER {
+            HOLD_EVERY_FAST
+        } else {
+            HOLD_EVERY
+        };
+        let owed = ((now - self.next) / every).floor() as i32 + 1;
+        let n = owed.min(HOLD_MAX_PER_FRAME);
+        self.next = if owed > n {
+            now + every
+        } else {
+            self.next + f64::from(n) * every
+        };
+        self.repeating = true;
+        n
+    }
+}
 
 thread_local! {
     // Set each frame from the settings on the thread that draws.
@@ -781,12 +841,45 @@ impl<N: Numeric> NumField<'_, N> {
                 }
             }
         }
+        // An arrow held down, the pointer still, steps again and again
+        // after a short wait, faster the longer it is held; letting go
+        // does not add the click's step to those.
+        let hold = {
+            let (spin_rect, as_bar) = (spin, bar);
+            arrow_hold(ui, id.with("hold"), &spin_resp, move |p| {
+                if as_bar {
+                    if p.x <= spin_rect.min.x + SPIN_W {
+                        Some(-1.0)
+                    } else if p.x >= spin_rect.max.x - SPIN_W {
+                        Some(1.0)
+                    } else {
+                        None
+                    }
+                } else if spin_rect.contains(p) {
+                    Some(if p.y < spin_rect.center().y { 1.0 } else { -1.0 })
+                } else {
+                    None
+                }
+            })
+        };
+        if hold.swallow_click {
+            stepped = None;
+        }
+        if hold.steps != 0.0 {
+            stepped = Some((hold.steps, ui.input(|i| i.modifiers)));
+        }
         // A drag left or right (or down and up) on the arrows or the
         // label: a step every few pixels, the part left over kept for the
         // next frame (#1303). A finger sliding the bar the field is on
-        // steps nothing (#1997).
+        // steps nothing (#1997). An arrow that is repeating is not a drag
+        // (a press held long enough counts as one, though the pointer
+        // never moved).
         let drag_id = id.with("drag");
-        let drags = [Some(&spin_resp), label_resp.as_ref(), box_resp.as_ref()];
+        let drags = [
+            (!hold.repeating).then_some(&spin_resp),
+            label_resp.as_ref(),
+            box_resp.as_ref(),
+        ];
         // A label drawn apart just left of the box (#3044).
         let apart = take_label_drag(ui, resp.rect).filter(|d| *d != egui::Vec2::ZERO);
         let dragging = (drags.iter().flatten().any(|r| r.dragged())
@@ -911,7 +1004,7 @@ impl<N: Numeric> NumField<'_, N> {
             }
             // Steps of one turn of the wheel, clicks on the arrows or one
             // drag are one undo step (see `crate::step_merge`).
-            note_step(id.with("wheel"), dragging);
+            note_step(id.with("wheel"), dragging || hold.repeating);
             return with_arrows(resp, spin_resp);
         }
         if self.mixed {
@@ -964,6 +1057,65 @@ pub fn select_all_when_focused(ui: &Ui, resp: &Response, fresh: bool, text: &str
         );
         state.cursor.set_char_range(Some(all));
         state.store(ui.ctx(), resp.id);
+    }
+}
+
+/// What an arrow held down asks of its field this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct HoldOutcome {
+    /// Steps due, signed by the arrow's direction.
+    steps: f64,
+    /// The arrow was let go after repeating: its click adds no step.
+    swallow_click: bool,
+    /// The arrow is repeating now.
+    repeating: bool,
+}
+
+/// Follow a press on the spin arrows `arrows` over the frames: `dir_at`
+/// names the direction of the arrow under a point (`None` off them).
+fn arrow_hold(
+    ui: &Ui,
+    key: egui::Id,
+    arrows: &Response,
+    dir_at: impl Fn(egui::Pos2) -> Option<f64>,
+) -> HoldOutcome {
+    let stored: Option<Hold> = ui.data(|d| d.get_temp(key));
+    let (down, origin, pos, now) = ui.input(|i| {
+        (
+            i.pointer.primary_down(),
+            i.pointer.press_origin(),
+            i.pointer.latest_pos(),
+            i.time,
+        )
+    });
+    if !(down && arrows.is_pointer_button_down_on()) {
+        ui.data_mut(|d| d.remove::<Hold>(key));
+        return HoldOutcome {
+            swallow_click: stored.is_some_and(|h| h.repeating),
+            ..HoldOutcome::default()
+        };
+    }
+    let Some(dir) = origin.and_then(dir_at) else {
+        return HoldOutcome::default();
+    };
+    let mut hold = stored.unwrap_or_else(|| Hold::new(now));
+    if let (Some(p), Some(o)) = (pos, origin) {
+        if p.distance(o) > HOLD_SLOP {
+            // Sliding: the drag takes over.
+            hold.dragged = true;
+        }
+    }
+    let n = hold.due(now);
+    ui.data_mut(|d| d.insert_temp(key, hold));
+    if !hold.dragged {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(
+            (hold.next - now).clamp(0.0, 0.5),
+        ));
+    }
+    HoldOutcome {
+        steps: dir * f64::from(n),
+        swallow_click: false,
+        repeating: hold.repeating && !hold.dragged,
     }
 }
 
@@ -2047,6 +2199,88 @@ mod tests {
         // The box (the arrows beside it aside) holds the text and margins.
         assert!(rects.0.width() >= text + 8.0, "{:?} for {text}", rects.0);
         assert!((rects.1.width() - (30.0 - SPIN_W)).abs() < 1.0, "{:?}", rects.1);
+    }
+
+    /// An arrow held down repeats after a wait, more often the longer
+    /// it is held, and a long pause is not made up in full.
+    #[test]
+    fn a_held_arrow_repeats_on_a_schedule() {
+        let mut h = Hold::new(0.0);
+        assert_eq!(h.due(0.39), 0);
+        assert_eq!(h.due(0.4), 1);
+        assert_eq!(h.due(0.46), 0, "the next is due at 0.47");
+        assert_eq!(h.due(0.6), 2, "a slow frame makes up what it missed");
+        let mut late = h;
+        let n = late.due(1.6);
+        assert_eq!(n, HOLD_MAX_PER_FRAME, "a long pause is not made up in full");
+        assert!(late.due(1.6) == 0 && late.repeating);
+        // Faster once it has been held a while.
+        let mut quick = Hold::new(0.0);
+        quick.next = 1.6;
+        assert_eq!(quick.due(1.6 + HOLD_EVERY_FAST * 1.5), 2);
+    }
+
+    /// The arrow at the right of a field, held with the pointer still,
+    /// steps the value again after a wait, and letting go adds no step.
+    #[test]
+    fn a_held_arrow_steps_the_value_again() {
+        let ctx = crate::theme::ui_context();
+        let mut v = 0.0f64;
+        let origin = egui::pos2(100.0, 100.0);
+        let run = |v: &mut f64, time: f64, events: Vec<egui::Event>| -> egui::Rect {
+            let mut rect = egui::Rect::NOTHING;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(600.0, 400.0),
+                    )),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::Area::new(egui::Id::new("held"))
+                        .fixed_pos(origin)
+                        .show(ui.ctx(), |ui| {
+                            rect = ui
+                                .add(NumField::new(v).range(0.0..=1000.0).step(1.0))
+                                .rect;
+                        });
+                },
+            );
+            out.textures_delta.clear();
+            rect
+        };
+        run(&mut v, 0.0, Vec::new());
+        let b = run(&mut v, 0.01, Vec::new());
+        let at = egui::pos2(b.right() + SPIN_W / 2.0, b.top() + b.height() * 0.25);
+        let button = |pressed: bool| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(&mut v, 0.02, vec![egui::Event::PointerMoved(at)]);
+        run(&mut v, 0.03, vec![button(true)]);
+        run(&mut v, 0.1, Vec::new());
+        run(&mut v, 0.2, Vec::new());
+        assert_eq!(v, 0.0, "no step before the delay");
+        run(&mut v, 0.7, Vec::new());
+        assert!(v >= 1.0, "the first repeat came, {v}");
+        run(&mut v, 0.76, Vec::new());
+        let held = v;
+        // Let go before a click's longest press: the click adds no step
+        // to the repeated ones.
+        run(&mut v, 0.78, vec![button(false)]);
+        run(&mut v, 0.79, Vec::new());
+        assert_eq!(v, held, "letting go adds no step");
+        // A quick click still steps once.
+        run(&mut v, 2.0, vec![egui::Event::PointerMoved(at)]);
+        run(&mut v, 2.01, vec![button(true)]);
+        run(&mut v, 2.1, vec![button(false)]);
+        run(&mut v, 2.11, Vec::new());
+        assert_eq!(v, held + 1.0, "a quick click steps once");
     }
 
     /// The spin arrows at the right of a field and the mouse wheel over

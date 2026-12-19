@@ -6,6 +6,7 @@ full, row-by-row status.
 
 ## Unreleased
 
+- Number fields: an arrow held down (the spin arrows beside a value, and the arrows of a value bar) steps the value again and again after a short wait, faster the longer it is held, so a spacing or a size far from where it is can be reached with one press; it stepped once and the arrow had to be clicked over and over. A click still steps once and a drag on the arrows still slides the value (#6753).
 - Fix: Text (Options > Text, "A Text tool click inside a closed shape types inside it"): a shape covering the whole page, such as a background rectangle, no longer takes every click on the page and turns a title into a paragraph text the size of the page; a click on it starts a plain text, and smaller shapes lying on it still take text inside (#6749).
 - Pick tool: a click inside a closed object with no fill (a plain rectangle) selects it again, as it did before 0.60.2; it could be selected only on its outline. Treat all objects as filled is on again by default, and turned off in Options > Tools > Pick it stays off.
 - Font list: a click on the font name field opens the list and it stays open; it showed for a moment and closed, so a font could only be chosen from the arrow beside the field (#6720).
