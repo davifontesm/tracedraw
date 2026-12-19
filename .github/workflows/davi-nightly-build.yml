@@ -1,0 +1,63 @@
+name: Davi nightly personal build
+on:
+  push:
+    branches: [test/davi-nightly]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  linux-release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 20
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: davi-nightly-release
+          cache-on-failure: true
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev libxkbcommon-x11-0 \
+            xvfb openbox x11-utils libgl1-mesa-dri python3-xlib imagemagick fonts-liberation
+      - name: Build
+        run: cargo build --locked --release -p tracedraw -p tracedraw-cli
+      - name: Package
+        run: |
+          mkdir -p dist
+          git log -1 --format='%H %s' > target/release/revision.txt
+          git log --oneline -18 >> target/release/revision.txt
+          tar -C target/release -czf dist/tracedraw-davi-nightly-linux-x86_64.tar.gz \
+            tracedraw tracedraw-cli revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-davi-nightly-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+      - name: Window checks, classic and alternate splash
+        run: |
+          scripts/visual/window_check.sh target/release/tracedraw
+          sed '/mkdir -p "\$WORK\/\$name"/a\    echo '\''{"alternate_splash":true}'\'' > "$WORK/$name/settings.json"' scripts/visual/window_check.sh > "$RUNNER_TEMP/cutout.sh"
+          bash "$RUNNER_TEMP/cutout.sh" target/release/tracedraw
+      - name: Smoke and monkey with every option on, in pt-BR
+        run: |
+          export PATH="/usr/bin:$PATH"
+          mkdir -p target/debug && cp target/release/tracedraw target/debug/tracedraw
+          for script in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/shots/$script"
+            export TRACEDRAW_KEEP_SETTINGS=1
+            mkdir -p "$TRACEDRAW_SHOTS/config"
+            echo '{"language":"pt-BR","rounded_corners":true,"enhanced_welcome":true,"themed_font_preview":true,"recent_as_tiles":true,"alternate_splash":true}' > "$TRACEDRAW_SHOTS/config/settings.json"
+            MONKEY_SEED=6474 bash scripts/visual/run.sh "scripts/visual/$script.py" 2>&1 | tee "$RUNNER_TEMP/$script.log"
+            grep -q 'app still running' "$RUNNER_TEMP/$script.log"
+            if grep -iE 'panic|DEAD|Traceback' "$RUNNER_TEMP/$script.log" "$TRACEDRAW_SHOTS/app.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-shots
+          path: ${{ runner.temp }}/shots/**
