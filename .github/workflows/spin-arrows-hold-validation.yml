@@ -1,0 +1,121 @@
+name: Spin arrows hold validation
+
+on:
+  push:
+    branches: [test/spin-arrows-hold]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: spin-arrows-release
+      - name: Install editor and visual test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev \
+            xvfb python3-xlib imagemagick fonts-liberation libxkbcommon-x11-0 libgl1-mesa-dri
+      - name: Record source revisions
+        run: |
+          git rev-parse HEAD^ > "$RUNNER_TEMP/fix-sha"
+          git rev-parse HEAD^^ > "$RUNNER_TEMP/base-sha"
+          git switch --detach "$(cat "$RUNNER_TEMP/fix-sha")"
+          git log -1 --oneline
+          git log --oneline -3
+      - name: Number field tests with the fix
+        run: |
+          set -o pipefail
+          cargo test --locked --release -p tracedraw --lib -- ui::field:: step_merge 2>&1 \
+            | tee "$RUNNER_TEMP/fix-field-tests.txt"
+          grep -Fq 'a_held_arrow_repeats_on_a_schedule ... ok' "$RUNNER_TEMP/fix-field-tests.txt"
+          grep -Fq 'a_held_arrow_steps_the_value_again ... ok' "$RUNNER_TEMP/fix-field-tests.txt"
+          grep -Fq 'arrows_and_the_wheel_step_the_value ... ok' "$RUNNER_TEMP/fix-field-tests.txt"
+          ! grep -Fq 'FAILED' "$RUNNER_TEMP/fix-field-tests.txt"
+      - name: Clippy and the web build of what the change touches
+        run: |
+          cargo clippy --locked --release -p tracedraw --lib --tests 2>&1 \
+            | tee "$RUNNER_TEMP/clippy.txt" || true
+          # Notes on the file the change touches, for the log.
+          grep -A4 '^warning\|^error' "$RUNNER_TEMP/clippy.txt" | grep -F 'ui/field.rs' || echo 'no clippy note on ui/field.rs'
+          cargo check --locked --target wasm32-unknown-unknown -p tracedraw 2>&1 \
+            | tee "$RUNNER_TEMP/wasm-check.txt"
+      - name: Build the Linux verification binary
+        run: |
+          cargo build --locked --release -p tracedraw
+          mkdir -p target/debug "$RUNNER_TEMP/binary"
+          ln -s ../release/tracedraw target/debug/tracedraw
+          cp target/release/tracedraw "$RUNNER_TEMP/binary/"
+          git rev-parse HEAD > "$RUNNER_TEMP/binary/revision.txt"
+          tar -C "$RUNNER_TEMP/binary" -czf "$RUNNER_TEMP/tracedraw-linux-x86_64.tar.gz" tracedraw revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tracedraw-linux-x86_64-spin-arrows-hold
+          path: ${{ runner.temp }}/tracedraw-linux-x86_64.tar.gz
+          if-no-files-found: error
+      - name: Run the project visual scripts
+        run: |
+          set -o pipefail
+          for test_script in smoke_edit monkey; do
+            export TRACEDRAW_SHOTS="$RUNNER_TEMP/screenshots/$test_script"
+            mkdir -p "$TRACEDRAW_SHOTS"
+            MONKEY_SEED=1 scripts/visual/run.sh "scripts/visual/$test_script.py" | tee "$TRACEDRAW_SHOTS/driver.log"
+            grep -Fq 'app still running' "$TRACEDRAW_SHOTS/driver.log"
+            ! grep -qi 'panic' "$TRACEDRAW_SHOTS/app.log"
+          done
+      - name: Verify the held-arrow test fails on the base
+        run: |
+          # Only the test of the held arrow, over the base without the fix.
+          git switch --detach "$(cat "$RUNNER_TEMP/fix-sha")"
+          python3 - "$RUNNER_TEMP/test-fn.rs" <<'PY'
+          import re, sys
+          src = open('apps/tracedraw/src/ui/field.rs').read()
+          m = re.search(r'    /// The arrow at the right of a field, held with.*?\n    fn a_held_arrow_steps_the_value_again\(\) \{.*?\n    \}\n\n', src, re.S)
+          open(sys.argv[1], 'w').write(m.group(0))
+          PY
+          git switch --detach "$(cat "$RUNNER_TEMP/base-sha")"
+          python3 - "$RUNNER_TEMP/test-fn.rs" <<'PY'
+          import sys
+          p = 'apps/tracedraw/src/ui/field.rs'
+          s = open(p).read()
+          marker = '    /// The spin arrows at the right of a field and the mouse wheel over\n'
+          assert s.count(marker) == 1
+          s = s.replace(marker, open(sys.argv[1]).read() + marker)
+          open(p, 'w').write(s)
+          PY
+          git diff --stat
+          if cargo test --locked --release -p tracedraw --lib -- a_held_arrow_steps_the_value_again \
+            > "$RUNNER_TEMP/baseline-regression.txt" 2>&1; then
+            cat "$RUNNER_TEMP/baseline-regression.txt"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/baseline-regression.txt"
+          grep -Fq 'a_held_arrow_steps_the_value_again ... FAILED' "$RUNNER_TEMP/baseline-regression.txt"
+          grep -Fq 'the first repeat came' "$RUNNER_TEMP/baseline-regression.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spin-arrows-evidence
+          path: |
+            ${{ runner.temp }}/screenshots/
+            ${{ runner.temp }}/*-field-tests.txt
+            ${{ runner.temp }}/clippy.txt
+            ${{ runner.temp }}/wasm-check.txt
+            ${{ runner.temp }}/baseline-regression.txt
