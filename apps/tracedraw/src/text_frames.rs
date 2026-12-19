@@ -391,8 +391,12 @@ fn resized_fitted_text(s: &Shape, t: Affine) -> Option<ShapeKind> {
     if !(ok(sx) && ok(sy)) || ((sx - 1.0).abs() < 1e-9 && (sy - 1.0).abs() < 1e-9) {
         return None;
     }
+    // The distance changes the baseline's length (round a circle, with
+    // its radius): the offset goes with it, so the text keeps its place
+    // along the path instead of drifting round it.
     let mut on_path = on_path.clone();
-    on_path.distance *= sy;
+    let distance = on_path.distance * sy;
+    on_path.set_distance(distance);
     Some(ShapeKind::Text {
         spans: scale_letters(spans, sx, sy),
         origin: *origin,

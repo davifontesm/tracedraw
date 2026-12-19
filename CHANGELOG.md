@@ -6,6 +6,7 @@ full, row-by-row status.
 
 ## Unreleased
 
+- Text on a path: a text centred on a circle (the top or the bottom, set off the curve) scaled with the Pick tool's handles grows where it stands; it moved round the circle, further the bigger the scale, in the drag outline and on release.
 - Pick tool: a click inside a closed object with no fill (a plain rectangle) selects it again, as it did before 0.60.2; it could be selected only on its outline. Treat all objects as filled is on again by default, and turned off in Options > Tools > Pick it stays off.
 - Font list: a click on the font name field opens the list and it stays open; it showed for a moment and closed, so a font could only be chosen from the arrow beside the field (#6720).
 - Print Merge: with fields on several pages (an original and its copy, each numbered) every record gets the whole set of pages, in order and with the same number on each; only the current page was merged (#6710).
